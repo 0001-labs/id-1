@@ -5,10 +5,10 @@ export const scanColumns = 16
 export const scanRows = 4
 export const CODE_END_RADIUS = 0.1
 
-function scanChecksum(bytes: readonly number[]): number {
+function scanChecksum(bytes: readonly number[], length = bytes.length): number {
   let crc = 0xffff
-  for (const byte of bytes) {
-    crc ^= byte << 8
+  for (let i = 0; i < length; i++) {
+    crc ^= bytes[i] << 8
     for (let bit = 0; bit < 8; bit++) crc = ((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0)) & 0xffff
   }
   return crc
@@ -18,11 +18,12 @@ export function encodeScan(id: string): boolean[] | null {
   if (!parseCode(id)) return null
   let value = 0
   for (const character of id) value = value * 62 + alphabet.indexOf(character)
-  const bytes = [3]
-  for (let shift = 32; shift >= 0; shift -= 8) bytes.push(Math.floor(value / 2 ** shift) & 255)
+  const bytes = [3, Math.floor(value / 2 ** 32), value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255]
   const crc = scanChecksum(bytes)
   bytes.push(crc >> 8, crc & 255)
-  return bytes.flatMap(byte => Array.from({ length: 8 }, (_, bit) => !!(byte & (1 << (7 - bit)))))
+  const bits = new Array<boolean>(64)
+  for (let i = 0; i < 64; i++) bits[i] = !!(bytes[i >> 3] & (128 >> (i & 7)))
+  return bits
 }
 
 export function scanPath(bits: readonly boolean[], { ink = (bit: boolean) => !bit, cell = 1, x = 0, y = 0, radius = 0 }: { ink?: (bit: boolean) => boolean; cell?: number; x?: number; y?: number; radius?: number } = {}): string {
@@ -81,9 +82,9 @@ export function decodeScan(bits: readonly boolean[]): Id | null {
     for (let bit = 0; bit < 8; bit++) byte = (byte << 1) | (bits[offset + bit] ? 1 : 0)
     bytes.push(byte)
   }
-  if (bytes[0] !== 3 || scanChecksum(bytes.slice(0, 6)) !== ((bytes[6] << 8) | bytes[7])) return null
+  if (bytes[0] !== 3 || scanChecksum(bytes, 6) !== ((bytes[6] << 8) | bytes[7])) return null
   let value = 0
-  for (const byte of bytes.slice(1, 6)) value = value * 256 + byte
+  for (let i = 1; i < 6; i++) value = value * 256 + bytes[i]
   if (value >= idSpace) return null
   let id = ''
   for (let index = 0; index < 6; index++) {
