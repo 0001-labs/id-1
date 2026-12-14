@@ -1,42 +1,26 @@
 ---
 name: id1
-description: Annotate a codebase with ID-1 and read its IDs. Use when a repository has no `.id` file and should get one, when choosing shape words, a namespace, taxonomies or names for `.id`, when placing one `.id` under another, or when asked what a six-character ID is.
+description: Annotate a codebase with ID-1, resolve IDs or verify changes to check characters and concurrent allocation.
 ---
 
 # ID-1
 
-Every record gets a six-character ID, and one file at the repository root, `.id`, holds the vocabulary. Reference: https://id.0001.dev/docs/spec.
+Each record has one stable six-character ID. The root `.id` holds the vocabulary. Read it first. See the [specification](https://id.0001.dev/docs/spec).
 
-An ID has one of five shapes, called by its mask. `L` is a letter, `N` a digit, `X` either.
+## Annotate a codebase
 
-| Mask | Holds | Words codebases use |
-| --- | --- | --- |
-| `LLNNNN` | who or what acts | User, Person, Member, Account, Agent, Machine |
-| `LLNNLL` | something that holds things | List, Container, Collection, Folder, Board, Category, View |
-| `LLLLNN` | a product or project | Product, Project, App, Site |
-| `LLLLLL` | one thing kept | Item, Task, Component, Listing, Card, Issue, Document, Post |
-| `XXXXXX` | something that happened | Event, Action, Status, Call, Session, Outcome |
+1. Collect the project’s own nouns from its schema, interface and routes. Use a singular capitalised word for each shape, such as Person or Component. Leave an unused shape as its mask. `L` means letter, `N` digit and `X` either.
 
-## Annotate a bare codebase
+   | Mask | Holds | Examples |
+   | --- | --- | --- |
+   | LLNNNN | Who or what acts | User, Agent, Machine |
+   | LLNNLL | A container | List, Folder, Team |
+   | LLLLNN | A project or product | Project, App, Site |
+   | LLLLLL | One thing | Item, Task, Component |
+   | XXXXXX | Something that happened | Event, Action, Call |
 
-1. **Collect the codebase's own words.** Read the schema or models, the routes, the interface labels and the brief. List its nouns for who acts, what holds things, its products, the things it keeps and what happens. Done when every noun points at a table, a type or a label.
-
-2. **Name the five shapes.** Take each word from step 1 before the table above.
-   - Use the word a user of the product sees: a marketplace keeps a Listing, a video tool a Clip.
-   - One word, singular, capitalised.
-   - The kinds are wide. A product only agents use names `LLNNNN` Agent; any container is `LLNNLL`; an action or a status change is `XXXXXX`.
-   - When two kinds compete for one shape, the broader word names the shape and the narrower ones become taxonomies in step 4.
-   - When the codebase has nothing of a kind, leave that line as its mask. Do not invent a word.
-
-3. **Choose the namespace.** Two capitals from the product's name: its first two letters, or its initials when those are taken (`SH` for Shop). It goes on line 6. Under a parent, read the parent's `.id` first and pick a pair it does not list.
-
-4. **Add taxonomies only where a reader needs the kind from the ID alone.** A taxonomy is a lowercase pair fixed at the start of one shape: `coLLLL Component`.
-   - Good candidates turn up in handovers: components, endpoints, issues, services, outcomes.
-   - Take the pair from the name's first two letters (`co`, `is`), or two strong consonants when that pair is taken (`sv` for Service).
-   - One shape per taxonomy, and no two taxonomies may match the same IDs.
-   - A fixed pair spends space: `agNNNN` leaves 10,000 IDs. Skip a taxonomy that only repeats the shape word.
-
-5. **Write `.id` and check it.** Five shape lines in mask order, the namespace, then the taxonomies.
+2. Choose two capitals for the namespace. Prefer the product’s initials or first two letters. Check the parent catalogue for conflicts.
+3. Put the five shape words in order, then the namespace on line six. Add taxonomies only where the ID should reveal a narrower kind. Each starts with a lowercase pair, fits one shape and cannot overlap another taxonomy. A fixed prefix spends capacity. For example, `agNNNN` leaves 10,000 IDs.
 
    ```text
    Person
@@ -50,43 +34,28 @@ An ID has one of five shapes, called by its mask. `L` is a letter, `N` a digit, 
    svNNLL Service
    ```
 
-   Run `health`. Done when it prints `healthy`.
+4. Run `health` until it says `healthy`. Include it in the build. For a static record, `allocate SH button coLLLL` writes a line like `SH coAbCd button`. Use a stable key such as `button`. Retrying it returns the same ID. Never reassign an ID.
+5. For database records, store a `code` alongside the durable key. Use `claimCode(pattern, { taken, reserved })`, enforce uniqueness on `foldCode(code)` and build patterns with `patternSource`.
 
-6. **Give things their IDs.**
-   - Things in source, such as components and endpoints: `allocate SH button coLLLL` writes `SH coAbCd button` into `.id`; the same key returns the same ID.
-   - Records in a database: add a `code` column beside the record's own key and a unique index on `foldCode(code)`. Claim with `claimCode(pattern, { taken, reserved })`. Build any regular expression with `patternSource(pattern)`, never by hand.
-   - An ID never changes and is never reused.
+## Read a catalogue
 
-7. **Make it stick.** Run `health` in the build. Add this line to the instructions agents read: `Read .id first. Name records by their ID, namespaces and taxonomies by their shorthand.`
+Write `SH coAbCd` with a space. A hyphen joins a chain, as in `SH Lamp01-coAbCd Lamp button`. An alias gives a record another ID, as in `SH Al4821 en4821 Alma`.
 
-## Names in `.id`
+A child with its own catalogue gets a namespace and `.id`. List child namespaces alphabetically after the parent’s own line. The first file listing a namespace is its parent. A child listing its parent is a reference. Pass the top file as `master` and search folders as `roots` for cross-file resolution.
 
-- **Namespace and taxonomy names** are what people call the thing: `SH Shop`, `epLLLL Endpoint`.
-- **An allocation key** is one stable word for what the thing is, not where its file sits: `button`, `checkout-total`, never `src/ui/button.ts`. A moved file keeps its key.
-- **A chain** names an ID within others: `SH Lamp01-coAbCd Lamp button`.
-- **An alias** gives a record a second ID, such as a person's handle: `SH Al4821 en4821 Alma`.
-- Write a namespaced ID as `SH coAbCd`: one space, never a dash. A hyphen joins the IDs of a junction.
+Run `resolve coAbCd` for shape, taxonomy, namespace and claim. A `named` line gives the chain name. Near matches are suggestions. For unclaimed IDs, ask the owning application or use a host with `ask`.
 
-## One `.id` under another
+`resolve SH coAbCd1` checks the seventh symbol in release 8. For older checked forms, confirm the original ID with the issuing version and regenerate it with `checkedCode`. Keep only six characters in storage.
 
-A part with its own catalogue gets its own namespace and `.id`. Otherwise its IDs stay in the parent's file.
+## Verify changes
 
-- The parent lists the child after its own namespace, in alphabetical order: `LT Lighting` in Architecture's file puts Lighting under it.
-- The first file to list a namespace is its parent. A child listing its parent only refers to it.
-- The host names the top file as `master` and the folders to search as `roots`. Then `tree` prints the namespaces, and `resolve LT coAbCd` answers from Lighting's file from any folder.
-- A file nobody lists is reported as unregistered; add its line to its parent.
+Use [Lean 4](https://lean-lang.org/) for the check-character algorithm. Prove that replacing a symbol or swapping distinct neighbours invalidates a checked form, including its last pair. Compare the proof with `src/check.ts` and `vectors.json`.
 
-## What is this ID?
-
-Run `resolve` before opening files.
-
-- `resolve coAbCd` gives the shape, the taxonomy, the namespace and what claims the ID; an allocation a chain also names shows that name on a `named` line.
-- `resolve SH coAbCd7` also tests the seventh, check character of a hand-written ID.
-- An unclaimed ID gets near matches. It may still be real: database IDs are in no `.id`. A host that passes `ask` to `run` answers them in `resolve` too; otherwise ask the application.
+Use [TLA+ and TLC](https://lamport.azurewebsites.net/tla/tla.html) for allocation. Model competing writers and interrupted recovery. Check that saved claims survive and live writers keep their locks. Replay failures with isolated files.
 
 ## Commands
 
-The package has no binary. A project's own CLI registers the commands; without one, this file is enough:
+A host registers the [commands](https://id.0001.dev/docs/annotate). Without one, save this as `id.mjs` and run `node id.mjs health`.
 
 ```js
 import '@0001-labs/id-1/register'
@@ -97,4 +66,4 @@ console.log(out)
 process.exitCode = code
 ```
 
-Save as `id.mjs`; run `node id.mjs health`. Commands: `overview`, `health`, `resolve`, `tree`, `hardcoded`, `allocate`. Pass `master` and `roots` to `run` for `tree` and cross-file `resolve`. More: https://id.0001.dev/docs/annotate
+Available commands are `overview`, `health`, `resolve`, `tree`, `hardcoded` and `allocate`.

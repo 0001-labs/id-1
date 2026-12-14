@@ -1,5 +1,5 @@
 {
-  "spec": 7,
+  "spec": 8,
   "shapes": {
     "LLNNNN": ["ab1234", "QX0000", "mN9999", "Zz5050", "ab1969"],
     "LLNNLL": ["ab12cd", "QX00YZ", "mN99pq", "co12Ab", "ab69cd"],
@@ -37,19 +37,26 @@
   },
   "check": {
     "written": [
-      { "namespace": "AR", "code": "coAbCd", "written": "coAbCd9" },
-      { "namespace": "AR", "code": "ab1234", "written": "ab1234O" },
-      { "namespace": "AR", "code": "Qx07pk", "written": "Qx07pkl" },
-      { "namespace": "SH", "code": "ruMbaz", "written": "ruMbazr" },
-      { "namespace": "SH", "code": "zz9Az0", "written": "zz9Az0j" },
-      { "namespace": "SH", "code": "000000", "written": "0000001" }
+      { "namespace": "AR", "code": "coAbCd", "written": "coAbCdk" },
+      { "namespace": "AR", "code": "ab1234", "written": "ab1234m" },
+      { "namespace": "AR", "code": "Qx07pk", "written": "Qx07pkU" },
+      { "namespace": "SH", "code": "ruMbaz", "written": "ruMbazd" },
+      { "namespace": "SH", "code": "zz9Az0", "written": "zz9Az0p" },
+      { "namespace": "SH", "code": "000000", "written": "0000003" },
+      { "namespace": "AR", "code": "co0bCd", "written": "co0bCdc" },
+      { "namespace": "AR", "code": "cozbCd", "written": "cozbCdN" },
+      { "namespace": "AR", "code": "co0zCd", "written": "co0zCd7" },
+      { "namespace": "AR", "code": "coz0Cd", "written": "coz0Cds" },
+      { "namespace": "AR", "code": "coAbCM", "written": "coAbCMz" },
+      { "namespace": "AR", "code": "coAbC5", "written": "coAbC50" }
     ],
     "rejected": [
-      { "namespace": "AR", "written": "coAbCd8", "reason": "wrong check character" },
-      { "namespace": "AR", "written": "coAbdC9", "reason": "two neighbours swapped" },
-      { "namespace": "SH", "written": "coAbCd9", "reason": "written under AR, read under SH" },
+      { "namespace": "AR", "written": "coAbCd9", "reason": "version 7 check character" },
+      { "namespace": "AR", "written": "coAbdCk", "reason": "two neighbours swapped" },
+      { "namespace": "SH", "written": "coAbCdk", "reason": "written under AR, read under SH" },
       { "namespace": "AR", "written": "coAbCd", "reason": "no check character" },
-      { "namespace": "AR", "written": "coAbCdz", "reason": "z is never a check character" }
+      { "namespace": "AR", "written": "cozbCdc", "reason": "z substituted for 0" },
+      { "namespace": "AR", "written": "coz0Cd7", "reason": "0 and z swapped" }
     ]
   },
   "scan": {
