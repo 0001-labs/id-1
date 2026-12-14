@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { link, lstat, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { hostname } from 'node:os'
 import { setTimeout } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
@@ -17,17 +18,57 @@ export function findDirectory(cwd = process.cwd(), master) {
 
 const read = (cwd, master) => readDirectory(readFileSync(findDirectory(cwd, master), 'utf8'))
 
+async function abandonedToken(lock) {
+  try {
+    const info = await lstat(lock)
+    if (!info.isFile() || info.size > 512) return
+    const owner = await readFile(lock, 'utf8')
+    const match = /^id1 ([1-9]\d{0,9}) ([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}) (.+)$/.exec(owner)
+    if (!match || match[3] !== hostname()) return
+    try { process.kill(Number(match[1]), 0) }
+    catch (error) { if (error.code === 'ESRCH') return match[2] }
+  } catch (error) {
+    if (!['ENOENT', 'EISDIR'].includes(error.code)) throw error
+  }
+}
+
+const temporaryFile = (file, token) => `${file}.${token}.tmp`
+
+async function tryLock(file, lock, marker) {
+  try {
+    await link(marker, lock)
+    return true
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+  }
+  const token = await abandonedToken(lock)
+  if (!token) return false
+  const guard = lock + '.recover'
+  if (!await tryLock(file, guard, marker)) return false
+  try {
+    if (await abandonedToken(lock) === token) {
+      await rm(temporaryFile(file, token), { force: true })
+      await unlink(lock)
+    }
+  } finally { await unlink(guard) }
+  return false
+}
+
 export async function allocate(file, namespace, key, pattern) {
   if (!namespace || !key || !pattern) throw Object.assign(new Error(`Usage: ${commands.allocate.usage}`), { code: 2 })
   const lock = `${file}.lock`
-  const temporary = `${file}.${randomUUID()}.tmp`
+  const token = randomUUID()
+  const temporary = temporaryFile(file, token)
+  await writeFile(temporary, `id1 ${process.pid} ${token} ${hostname()}`, { flag: 'wx' })
   let acquired = false
   try {
     for (let attempt = 0; attempt < 100; attempt++) {
-      try { await mkdir(lock); acquired = true; break }
-      catch (error) { if (error.code !== 'EEXIST') throw error; await setTimeout(50) }
+      acquired = await tryLock(file, lock, temporary)
+      if (acquired) break
+      await setTimeout(50)
     }
-    if (!acquired) throw new Error(`Allocation locked: ${lock}; check its owner before removing an abandoned lock`)
+    if (!acquired) throw new Error(`Allocation locked: ${lock}; check its owner before removing an unknown lock`)
+    await unlink(temporary)
     const directory = readDirectory(await readFile(file, 'utf8'))
     const problems = directoryHealth(directory)
     if (problems.length) throw new Error(problems.join('\n'))
@@ -43,8 +84,8 @@ export async function allocate(file, namespace, key, pattern) {
     await rename(temporary, file)
     return entry
   } finally {
-    await rm(temporary, { force: true })
-    if (acquired) await rm(lock, { recursive: true })
+    try { await rm(temporary, { force: true }) }
+    finally { if (acquired) await unlink(lock) }
   }
 }
 
