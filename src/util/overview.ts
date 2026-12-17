@@ -1,5 +1,5 @@
 import { parseCode } from '../identifier'
-import { junctionOf, type CodeRecord, type Directory } from '../id1'
+import { endName, type CodeRecord, type Directory } from '../id1'
 import { ID_CAPACITY, patternCapacity } from './capacity'
 import { taxonomyOf } from '../taxonomy'
 
@@ -13,6 +13,6 @@ export function overviewHtml({ directory, records = [], namespaceIds = {} }: Ove
   const shapes = Object.entries(ID_CAPACITY).map(([shape, capacity]) => [code(shape), escape(directory.shapes[shape as keyof typeof ID_CAPACITY] ?? ''), number(capacity), number(records.filter(record => parseCode(record.code)?.shape === shape).length)])
   const taxonomies = directory.taxonomies.map(taxonomy => [escape(taxonomy.name), code(taxonomy.pattern, taxonomy.shorthand), code(taxonomy.shape), number(patternCapacity(taxonomy.pattern)), number(records.filter(record => taxonomyOf(directory, record.code)?.shorthand === taxonomy.shorthand).length)])
   const namespaces = directory.namespaces.map(namespace => [escape(namespace.shorthand), escape(namespace.name), namespaceIds[namespace.shorthand] ? code(namespaceIds[namespace.shorthand]) : '', number(records.filter(record => record.namespace === namespace.shorthand).length)])
-  const identifiers = (directory.identifiers ?? []).map(identifier => [escape(identifier.namespace), junctionOf(identifier).split('-').map(part => code(part)).join(''), escape(identifier.name)])
-  return `<div class="id1-vocabulary">${table('Shapes', ['Pattern', 'Name', 'Capacity', 'Used'], shapes)}${table('Taxonomies', ['Name', 'Pattern', 'Shape', 'Capacity', 'Used'], taxonomies)}${table('Namespaces', ['Namespace', 'Name', 'ID', 'Used'], namespaces)}${identifiers.length ? table('Identifiers', ['Namespace', 'ID', 'Name'], identifiers) : ''}</div>`
+  const junctions = (directory.junctions ?? []).map(entry => [escape(entry.namespace), entry.chain.map(part => code(part)).join(' '), escape(endName(directory, entry))])
+  return `<div class="id1-vocabulary">${table('Shapes', ['Pattern', 'Name', 'Capacity', 'Used'], shapes)}${table('Taxonomies', ['Name', 'Pattern', 'Shape', 'Capacity', 'Used'], taxonomies)}${table('Namespaces', ['Namespace', 'Name', 'ID', 'Used'], namespaces)}${junctions.length ? table('Junctions', ['Namespace', 'IDs', 'Name'], junctions) : ''}</div>`
 }

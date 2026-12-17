@@ -127,7 +127,7 @@ function locate(tree, here, value) {
 export const commands = {
   overview: {
     usage: 'overview',
-    summary: 'The structure of .id (shapes, namespaces, taxonomies), its identifiers, and whether it is healthy',
+    summary: 'The structure of .id (shapes, namespaces, taxonomies), its junctions, and whether it is healthy',
     run: ({ cwd } = {}) => ({ code: 0, out: describeDirectory(read(cwd)) }),
   },
   health: {
@@ -136,17 +136,18 @@ export const commands = {
     run: ({ cwd } = {}) => { const problems = directoryHealth(read(cwd)); return { code: problems.length ? 1 : 0, out: problems.length ? problems.join('\n') : 'healthy' } },
   },
   resolve: {
-    usage: 'resolve <ID | junction | NS ID | NS ID with check character>',
-    summary: 'The shape, taxonomy, namespace and claim an ID reads as, its check character, and near matches; exits 1 when a check fails',
+    usage: 'resolve [NS] <ID…>',
+    summary: 'The shape, taxonomy, namespace, words and junctions of each ID, its check character, and near matches; exits 1 when a check fails',
     run: ({ args = [], cwd, master, roots, ask } = {}) => {
-      if (!args.length) return { code: 2, out: `Usage: ${commands.resolve.usage}` }
+      const values = []
+      let namespace
+      for (const word of args.flatMap(arg => arg.split(/\s+/)).filter(Boolean)) {
+        if (/^[A-Z]{2}$/.test(word)) namespace = word
+        else values.push(namespace ? `${namespace} ${word}` : word)
+      }
+      if (!values.length) return { code: 2, out: `Usage: ${commands.resolve.usage}` }
       const file = findDirectory(cwd, master), tree = master && openTree(master, roots)
       const here = tree && resolve(file) === tree.top.file ? tree.top.directory : readDirectory(readFileSync(file, 'utf8'))
-      const values = []
-      for (const word of args) {
-        if (/^[A-Z]{2}$/.test(values.at(-1) ?? '')) values[values.length - 1] += ' ' + word
-        else values.push(word)
-      }
       const resolved = values.map(value => {
         const { directory, path, file, value: found = value } = tree ? locate(tree, here, value) : { directory: here }
         return { directory, entries: resolveCode(directory, found), where: path && (path.length > 1 || directory !== here) ? [`${path.join(' › ')}${file ? `  ${tree.short(file)}` : ''}`] : [] }

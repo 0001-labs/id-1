@@ -39,13 +39,21 @@ Each record has one stable six-character ID. The root `.id` holds the vocabulary
 
 ## Read a catalogue
 
-Write `SH coAbCd` with a space. A hyphen joins a chain, as in `SH Lamp01-coAbCd Lamp button`. An alias gives a record another ID, as in `SH Al4821 en4821 Alma`.
+After the namespace, a line is one of two kinds. One ID and words say what that ID is. Only IDs make a junction. The catalogue has no hyphens.
+
+```text
+SH Lamp01 lamps
+SH coAbCd button Lamp button
+SH Lamp01 coAbCd
+```
+
+The first word is the key and any more words are its name. Several words starting with a capital are a name alone. Every ID in a junction needs its own line. A junction reads from the first ID to the last, such as a container and what it holds. Use one for a record’s second ID too.
 
 A child with its own catalogue gets a namespace and `.id`. List child namespaces alphabetically after the parent’s own line. The first file listing a namespace is its parent. A child listing its parent is a reference. Pass the top file as `master` and search folders as `roots` for cross-file resolution.
 
-Run `resolve coAbCd` for shape, taxonomy, namespace and claim. A `named` line gives the chain name. Near matches are suggestions. For unclaimed IDs, ask the owning application or use a host with `ask`.
+Run `resolve coAbCd` for shape, taxonomy, namespace, words and junctions. Near matches are suggestions. For unclaimed IDs, ask the owning application or use a host with `ask`.
 
-`resolve SH coAbCd1` checks the seventh symbol in release 8. For older checked forms, confirm the original ID with the issuing version and regenerate it with `checkedCode`. Keep only six characters in storage.
+`resolve SH coAbCd1` checks the seventh symbol in releases 8 and 9. For older checked forms, confirm the original ID with the issuing version and regenerate it with `checkedCode`. Keep only six characters in storage.
 
 ## Verify changes
 

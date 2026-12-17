@@ -17,7 +17,7 @@ export function namespaceHealth(namespaces: Namespace[]): string[] {
 export const namespacedCode = (namespace: string | undefined, code: string) => namespace ? `${namespace} ${code}` : code
 
 export function splitNamespaced(value: string): { namespace?: string; code: string } {
-  const match = /^([A-Z]{2}) (\S+)$/.exec(value)
+  const match = /^([A-Z]{2}) (\S+(?: \S+)*)$/.exec(value)
   return match ? { namespace: match[1], code: match[2] } : { code: value }
 }
 

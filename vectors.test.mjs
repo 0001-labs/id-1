@@ -70,6 +70,15 @@ test('junctions', () => {
   }
 })
 
+test('one ID and words, or only IDs, on each line', () => {
+  const text = 'LLNNNN\nLLNNLL\nLLLLNN\nLLLLLL\nXXXXXX\nAR Architecture\n' + vectors.lines.map(({ line }) => line + '\n').join('')
+  const directory = id.readDirectory(text)
+  assert.deepEqual(directory.allocations, vectors.lines.filter(({ code }) => code).map(({ line, ...entry }) => ({ namespace: 'AR', ...entry })))
+  assert.deepEqual(directory.junctions, vectors.lines.filter(({ chain }) => chain).map(({ chain }) => ({ namespace: 'AR', chain })))
+  assert.deepEqual(id.directoryHealth(directory), [])
+  assert.equal(id.writeDirectory(directory), text)
+})
+
 test('blocked codes are never drawn', () => {
   for (const code of vectors.blocked.never) assert.ok(id.parseCode(code) && blocked(code), code)
   for (const code of vectors.blocked.allowed) assert.ok(id.parseCode(code) && !blocked(code), code)

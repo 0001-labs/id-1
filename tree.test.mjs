@@ -45,12 +45,12 @@ test('resolve and tree follow the master across folders', async () => {
     assert.equal(tree.out, ['ST Studio      1  studio/.id', '  LT Lighting  1  lighting/.id', '  WO Workshop  1  workshop/.id', '    BA Bath    1  workshop/bath/.id', '               4', '', 'Unregistered', 'ZZ Stray       0  stray/.id'].join('\n'))
     const far = commands.resolve.run({ cwd: join(root, 'studio'), args: ['BA', 'coLamp'], master, roots }).out
     assert.ok(far.startsWith('ST › WO › BA  workshop/bath/.id\ncoLamp'))
-    assert.ok(far.includes('claimed    key lamp'))
+    assert.ok(far.includes('claimed    lamp'))
     const up = commands.resolve.run({ cwd: join(root, 'workshop/bath'), args: ['coAbCd'], master, roots }).out
     assert.ok(up.startsWith('ST  studio/.id\ncoAbCd'))
-    assert.ok(up.includes('claimed    key button'))
+    assert.ok(up.includes('claimed    button'))
     assert.ok(!commands.resolve.run({ cwd: join(root, 'workshop/bath'), args: ['coAbCd'] }).out.includes('claimed'))
-    assert.ok(commands.resolve.run({ cwd: tmpdir(), args: ['LT', 'coQrSt'], master, roots }).out.includes('claimed    key colour'))
+    assert.ok(commands.resolve.run({ cwd: tmpdir(), args: ['LT', 'coQrSt'], master, roots }).out.includes('claimed    colour'))
     assert.ok(!commands.resolve.run({ cwd: join(root, 'studio'), args: ['ZZ', 'coLamp'], master, roots }).out.includes('ZZ'))
     await mkdir(join(root, 'copy'))
     await writeFile(join(root, 'copy/.id'), files.BA)

@@ -150,16 +150,14 @@ export function caseVariantsLLNNNN(code: string): string[] {
   return first.flatMap(a => second.map(b => a + b + code.slice(2)))
 }
 
-export const JUNCTION_SEPARATOR = '-'
-
 export function junction(...codes: string[]): string {
   if (codes.length < 2) throw new Error('A junction joins two IDs or more.')
   for (const code of codes) if (!codeShape(code)) throw new Error(`${code} is not an ID-1 ID.`)
-  return codes.join(JUNCTION_SEPARATOR)
+  return codes.join(' ')
 }
 
 export function junctionParts(value: string): { code: string; shape: CodeShape }[] | null {
-  const codes = value.split(JUNCTION_SEPARATOR)
+  const codes = value.split(' ')
   if (codes.length < 2) return null
   const parts = codes.map(code => ({ code, shape: codeShape(code) }))
   return parts.every((part): part is { code: string; shape: CodeShape } => part.shape !== null) ? parts : null

@@ -1,56 +1,44 @@
 import { checkCharacter, parseCheckedCode } from './check'
-import { foldCode, JUNCTION_SEPARATOR, parseCode, patternShape, SLOT_SOURCE, type CodeShape } from './identifier'
+import { foldCode, isJunction, parseCode, patternShape, SLOT_SOURCE, type CodeShape } from './identifier'
 import { namespacedCode, namespaceHealth, namespaceOf, splitNamespaced, type Namespace } from './namespace'
 import { taxonomyHealth, taxonomyOf, type Taxonomy } from './taxonomy'
 
 export type ShapeNames = Partial<Record<CodeShape, string>>
-export type Identifier = { namespace: string; chain: string[]; name: string }
-export type Alias = { namespace: string; code: string; of: string; name: string }
-export type Link = { namespace: string; code: string; kind: string }
-export type Allocation = { namespace: string; code: string; key: string }
-export type Directory = { shapes: ShapeNames; namespaces: Namespace[]; taxonomies: Taxonomy[]; allocations?: Allocation[]; identifiers?: Identifier[]; aliases?: Alias[]; links?: Link[]; unread?: string[] }
-export type Claim = Allocation | Identifier | Alias
-export type NearMatch = { code: string; how: 'look-alike' | 'case' | 'typo' | 'swap'; claim?: Claim }
-export type Resolved = { id: string; shape: CodeShape | null; namespace?: Namespace; taxonomy?: Taxonomy; alias?: Alias; aliases?: Alias[]; written?: string; check?: 'passed' | 'failed' | 'needs namespace'; claim?: Claim; named?: Identifier; near?: NearMatch[] }
+export type Allocation = { namespace: string; code: string; key: string; name?: string }
+export type Junction = { namespace: string; chain: string[] }
+export type Directory = { shapes: ShapeNames; namespaces: Namespace[]; taxonomies: Taxonomy[]; allocations?: Allocation[]; junctions?: Junction[]; unread?: string[] }
+export type NearMatch = { code: string; how: 'look-alike' | 'case' | 'typo' | 'swap'; claim?: Allocation }
+export type Resolved = { id: string; shape: CodeShape | null; namespace?: Namespace; taxonomy?: Taxonomy; written?: string; check?: 'passed' | 'failed' | 'needs namespace'; claim?: Allocation; junctions?: Junction[]; near?: NearMatch[] }
 
 const SHAPES: CodeShape[] = ['LLNNNN', 'LLNNLL', 'LLLLNN', 'LLLLLL', 'XXXXXX']
 const NAMESPACE_KEY = /^[A-Z]{2}$/
 const TAXONOMY_KEY = /^[a-z]{2}[NLXOP]{4}$/
-const IDENTIFIER = /^((?:[A-Za-z0-9]{6}-)+[A-Za-z0-9]{6}) (.+)$/
-const ALIAS = /^([A-Za-z0-9]{6}) ([A-Za-z0-9]{6}) (.+)$/
-const LINK = /^([A-Za-z0-9]{6}) ([A-Za-z0-9]{6})$/
-const ALLOCATION = /^[A-Za-z0-9]{6} \S/
-const OLD_ALLOCATION = /^([A-Za-z0-9]{6}) = (?=\S)/
 const WRITTEN = /^[A-Za-z0-9]{7}$/
-export const junctionOf = (identifier: Identifier) => identifier.chain.join(JUNCTION_SEPARATOR)
-export const claimedCode = (identifier: Identifier) => identifier.chain[identifier.chain.length - 1]
-const list = <T>(value: unknown): T[] => (Array.isArray(value) ? value : []) as T[]
+const wordsOf = ({ key, name }: Pick<Allocation, 'key' | 'name'>) => name ? `${key} ${name}` : key
+
+function readWords(words: string): Pick<Allocation, 'key' | 'name'> {
+  const space = words.indexOf(' '), nameAlone = /^\p{Lu}/u.test(words)
+  return space < 0 || nameAlone ? { key: words } : { key: words.slice(0, space), name: words.slice(space + 1) }
+}
 
 export function readDirectory(text: string): Directory {
-  if (text.trimStart().startsWith('{')) {
-    const value = JSON.parse(text) as Partial<Directory> & { parts?: { id: string }[]; facts?: string[] }
-    return { shapes: value.shapes ?? {}, namespaces: list(value.namespaces), taxonomies: list(value.taxonomies), allocations: list(value.allocations), identifiers: list(value.identifiers), aliases: list(value.aliases), links: list(value.links), unread: [...list<{ id: string }>(value.parts).map(part => part.id), ...list<string>(value.facts)] }
-  }
-  const directory: Directory = { shapes: {}, namespaces: [], taxonomies: [], allocations: [], identifiers: [], aliases: [], links: [], unread: [] }
+  const directory: Directory & Required<Pick<Directory, 'allocations' | 'junctions' | 'unread'>> = { shapes: {}, namespaces: [], taxonomies: [], allocations: [], junctions: [], unread: [] }
   const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'))
   lines.slice(0, SHAPES.length).forEach((line, index) => { if (line !== SHAPES[index]) directory.shapes[SHAPES[index]] = line })
-  const entries = lines.slice(SHAPES.length).map(line => {
-    const [key, ...rest] = line.split(' '), name = rest.join(' ')
-    return { line, key, rest, name, spaced: NAMESPACE_KEY.test(key), chain: IDENTIFIER.exec(name)?.[1].split(JUNCTION_SEPARATOR), old: OLD_ALLOCATION.test(name) }
-  })
-  const declarations = new Map<string, typeof entries[number]>()
-  for (const entry of entries) if (entry.spaced && !entry.chain && !entry.old && !declarations.has(entry.key)) declarations.set(entry.key, entry)
-  const claimed = new Set(entries.filter(entry => entry.spaced && declarations.get(entry.key) !== entry).flatMap(({ key, rest, name, chain }) => (chain ? [chain[0], chain[chain.length - 1]] : ALLOCATION.test(name) ? [rest[0]] : []).map(code => namespacedCode(key, code))))
-  for (const entry of entries) {
-    const { line, key, rest, name, chain } = entry, entered = entry.spaced && declarations.get(entry.key) !== entry
-    if (entered && chain) directory.identifiers!.push({ namespace: key, chain, name: IDENTIFIER.exec(name)![2] })
-    else if (entered && entry.old) { const [code, ...parts] = name.replace(OLD_ALLOCATION, '$1 ').split(' '); directory.allocations!.push({ namespace: key, code, key: parts.join(' ') }) }
-    else if (entered && ALIAS.test(name)) directory.aliases!.push({ namespace: key, code: rest[0], of: rest[1], name: rest.slice(2).join(' ') })
-    else if (entered && LINK.test(name) && claimed.has(namespacedCode(key, rest[1]))) directory.links!.push({ namespace: key, code: rest[0], kind: rest[1] })
-    else if (entered && ALLOCATION.test(name)) directory.allocations!.push({ namespace: key, code: rest[0], key: rest.slice(1).join(' ') })
-    else if (entry.spaced) directory.namespaces.push({ shorthand: key, name })
-    else if (TAXONOMY_KEY.test(key)) directory.taxonomies.push({ shorthand: key.replace(/[^a-z]/g, ''), name, shape: patternShape(key)!, pattern: key })
-    else directory.unread!.push(line)
+  const entries: { namespace: string; chain: string[]; ids: boolean }[] = []
+  for (const line of lines.slice(SHAPES.length)) {
+    const [key, ...rest] = line.split(' ')
+    if (NAMESPACE_KEY.test(key) && !directory.namespaces.some(entry => entry.shorthand === key)) directory.namespaces.push({ shorthand: key, name: rest.join(' ') })
+    else if (NAMESPACE_KEY.test(key) && rest.length > 1 && parseCode(rest[0])) entries.push({ namespace: key, chain: rest, ids: isJunction(rest.join(' ')) })
+    else if (TAXONOMY_KEY.test(key)) directory.taxonomies.push({ shorthand: key.replace(/[^a-z]/g, ''), name: rest.join(' '), shape: patternShape(key)!, pattern: key })
+    else directory.unread.push(line)
+  }
+  const starts = (found: typeof entries) => new Set(found.map(({ namespace, chain }) => namespacedCode(namespace, chain[0])))
+  const startsALine = starts(entries), hasWords = starts(entries.filter(entry => !entry.ids))
+  for (const { namespace, chain, ids } of entries) {
+    const [code, ...rest] = chain, ownLineElsewhere = hasWords.has(namespacedCode(namespace, code))
+    if (ids && (ownLineElsewhere || rest.every(id => startsALine.has(namespacedCode(namespace, id))))) directory.junctions.push({ namespace, chain })
+    else directory.allocations.push({ namespace, code, ...readWords(rest.join(' ')) })
   }
   return directory
 }
@@ -62,10 +50,8 @@ export function writeDirectory(directory: Directory): string {
     SHAPES.map(shape => directory.shapes[shape] ?? shape),
     ownerFirst(directory.namespaces).map(({ shorthand, name }) => `${shorthand} ${name}`),
     [...directory.taxonomies].sort((a, b) => SHAPES.indexOf(a.shape) - SHAPES.indexOf(b.shape)).map(({ pattern, name }) => `${pattern.replace(/\s/g, '')} ${name}`),
-    (directory.allocations ?? []).map(({ namespace, code, key }) => `${namespace} ${code} ${key}`),
-    (directory.identifiers ?? []).map(identifier => `${identifier.namespace} ${junctionOf(identifier)} ${identifier.name}`),
-    (directory.aliases ?? []).map(({ namespace, code, of, name }) => `${namespace} ${code} ${of} ${name}`),
-    (directory.links ?? []).map(({ namespace, code, kind }) => `${namespace} ${code} ${kind}`),
+    (directory.allocations ?? []).map(entry => `${entry.namespace} ${entry.code} ${wordsOf(entry)}`),
+    (directory.junctions ?? []).map(({ namespace, chain }) => `${namespace} ${chain.join(' ')}`),
   ].flat().join('\n') + '\n'
 }
 
@@ -83,39 +69,23 @@ export function directoryHealth(directory: Directory): string[] {
   seen(directory.namespaces.map(namespace => namespace.shorthand), 'Namespace')
   directory.namespaces.slice(2).forEach((namespace, index) => { const before = directory.namespaces[index + 1]; if (before.shorthand > namespace.shorthand) problems.push(`Namespace ${namespace.shorthand} comes before ${before.shorthand}: after the file's own namespace on line 6, namespaces go in alphabetical order`) })
   seen(directory.taxonomies.map(taxonomy => taxonomy.shorthand), 'Taxonomy')
-  const identifiers = directory.identifiers ?? [], aliases = directory.aliases ?? [], links = directory.links ?? []
-  seen(identifiers.map(identifier => namespacedCode(identifier.namespace, junctionOf(identifier))), 'Identifier')
-  const held = new Set(heldCodes(directory)), claimed = new Set([...held, ...aliases.map(({ namespace, code }) => namespacedCode(namespace, code))])
-  const declared = (namespace: string, what: string) => { if (!directory.namespaces.some(entry => entry.shorthand === namespace)) problems.push(`${what} names namespace ${namespace}, which is not declared`) }
-  for (const identifier of identifiers) {
-    const { namespace, chain } = identifier, junction = namespacedCode(namespace, junctionOf(identifier))
-    declared(namespace, `Identifier ${junction}`)
-    if (chain.some(code => !parseCode(code)) || new Set(chain).size !== chain.length) problems.push(`Identifier ${junction} must join different IDs`)
-    for (const code of chain.slice(1, -1)) if (!claimed.has(namespacedCode(namespace, code))) problems.push(`Identifier ${junction} sits within ${code}, which nothing claims`)
+  const allocations = directory.allocations ?? [], junctions = directory.junctions ?? []
+  for (const { shorthand, name } of directory.namespaces) if (isJunction(name)) problems.push(`Namespace ${shorthand} has a name that reads as a junction`)
+  problems.push(...recordHealth(directory, allocations))
+  seen(allocations.map(entry => `${entry.namespace} ${entry.key}`), 'Allocation key')
+  const own = new Set(allocations.map(({ namespace, code }) => namespacedCode(namespace, code)))
+  for (const entry of allocations) {
+    const allocation = `Allocation ${namespacedCode(entry.namespace, entry.code)}`, words = wordsOf(entry), read = readWords(words)
+    if (words.split(' ').every(word => own.has(namespacedCode(entry.namespace, word)))) problems.push(`${allocation} has key ${words}, a claimed ID, so its line reads as a junction`)
+    if (!entry.key.trim() || read.key !== entry.key || read.name !== entry.name) problems.push(`${allocation} has key "${entry.key}"; a key is one word, and a name of several words starts with a capital`)
   }
-  seen(aliases.map(alias => namespacedCode(alias.namespace, alias.code)), 'Alias')
-  for (const { namespace, code, of, name } of aliases) {
-    const alias = namespacedCode(namespace, code)
-    declared(namespace, `Alias ${alias}`)
-    if (!parseCode(code) || !parseCode(of) || code === of) problems.push(`Alias ${alias} must join two different IDs`)
-    if (held.has(alias)) problems.push(`Alias ${alias} is claimed elsewhere; an alias claims its own ID`)
-    if (!held.has(namespacedCode(namespace, of))) problems.push(`Alias ${alias} is another ID for ${of}, which nothing claims`)
-    if (!name?.trim()) problems.push(`Alias ${alias} has no name`)
+  seen(junctions.map(({ namespace, chain }) => namespacedCode(namespace, chain.join(' '))), 'Junction')
+  for (const { namespace, chain } of junctions) {
+    const line = `Junction ${namespacedCode(namespace, chain.join(' '))}`
+    if (!directory.namespaces.some(entry => entry.shorthand === namespace)) problems.push(`${line} names namespace ${namespace}, which is not declared`)
+    if (!isJunction(chain.join(' ')) || new Set(chain).size !== chain.length) problems.push(`${line} must join different IDs`)
+    for (const code of chain) if (!own.has(namespacedCode(namespace, code))) problems.push(`${line} names ${code}, which has no line of its own`)
   }
-  seen(links.map(({ namespace, code, kind }) => namespacedCode(namespace, `${code} ${kind}`)), 'Link')
-  for (const { namespace, code, kind } of links) {
-    declared(namespace, `Link ${namespacedCode(namespace, code)}`)
-    if (code === kind) problems.push(`Link ${namespacedCode(namespace, code)} must join two different IDs`)
-    for (const end of [code, kind]) if (!claimed.has(namespacedCode(namespace, end))) problems.push(`Link ${namespacedCode(namespace, code)} ${kind} names ${end}, which nothing claims`)
-  }
-  for (const { shorthand, name } of directory.namespaces) if (LINK.test(name) && name.split(' ').every(part => parseCode(part))) problems.push(`Namespace ${shorthand} has a name that reads as a link`)
-  problems.push(...recordHealth(directory, directory.allocations ?? []))
-  seen((directory.allocations ?? []).map(entry => `${entry.namespace} ${entry.key}`), 'Allocation key')
-  for (const { namespace, code, key } of directory.allocations ?? []) {
-    if (claimed.has(namespacedCode(namespace, key))) problems.push(`Allocation ${namespacedCode(namespace, code)} has key ${key}, a claimed ID, so its line reads as a link`)
-    if (!key || /\s/.test(key)) problems.push(`Allocation ${namespacedCode(namespace, code)} has key "${key}"; a key is one word`)
-  }
-  seen(identifiers.map(identifier => namespacedCode(identifier.namespace, claimedCode(identifier))), 'Claim')
   for (const line of directory.unread ?? []) problems.push(`Unknown .id entry: ${line}`)
   return problems
 }
@@ -139,14 +109,13 @@ export function recordHealth(directory: Directory, records: CodeRecord[], releas
   return problems
 }
 
-const QUOTED_CODE = /(['"`])([A-Z]{2}) ([A-Za-z0-9]{6}(?:-[A-Za-z0-9]{6})*)\1/g
+const QUOTED_CODE = /(['"`])([A-Z]{2}) ([A-Za-z0-9]{6}(?: [A-Za-z0-9]{6})*)\1/g
 
 export function hardcodedCodes(files: Record<string, string>): { path: string; line: number; code: string }[] {
   const found: { path: string; line: number; code: string }[] = []
   for (const [path, text] of Object.entries(files)) {
     let line = 1, next = text.indexOf('\n')
     for (const match of text.matchAll(QUOTED_CODE)) {
-      if (!match[3].split(JUNCTION_SEPARATOR).every(part => parseCode(part))) continue
       while (next >= 0 && next < match.index) { line++; next = text.indexOf('\n', next + 1) }
       found.push({ path, line, code: namespacedCode(match[2], match[3]) })
     }
@@ -154,21 +123,8 @@ export function hardcodedCodes(files: Record<string, string>): { path: string; l
   return found
 }
 
-function claimOf(directory: Directory, namespace: string, code: string): Claim | undefined {
-  const identifiers = (directory.identifiers ?? []).filter(entry => entry.namespace === namespace)
-  return (directory.allocations ?? []).find(entry => entry.namespace === namespace && entry.code === code)
-    ?? identifiers.find(entry => claimedCode(entry) === code) ?? identifiers.find(entry => entry.chain[0] === code)
-    ?? (directory.aliases ?? []).find(entry => entry.namespace === namespace && entry.code === code)
-}
-
-const heldCodes = (directory: Directory) => [...(directory.allocations ?? []).map(({ namespace, code }) => namespacedCode(namespace, code)), ...(directory.identifiers ?? []).flatMap(entry => [entry.chain[0], claimedCode(entry)].map(code => namespacedCode(entry.namespace, code)))]
-export function claimedIn(directory: Directory, namespace: string): string[] {
-  const codes = new Set<string>()
-  for (const entry of directory.allocations ?? []) if (entry.namespace === namespace) codes.add(entry.code)
-  for (const entry of directory.identifiers ?? []) if (entry.namespace === namespace) codes.add(entry.chain[0]).add(claimedCode(entry))
-  for (const entry of directory.aliases ?? []) if (entry.namespace === namespace) codes.add(entry.code)
-  return [...codes]
-}
+const claimOf = (directory: Directory, namespace: string, code: string) => (directory.allocations ?? []).find(entry => entry.namespace === namespace && entry.code === code)
+export const claimedIn = (directory: Directory, namespace: string): string[] => [...new Set((directory.allocations ?? []).filter(entry => entry.namespace === namespace).map(entry => entry.code))]
 
 const LOOKS_LIKE: Record<string, string> = { O: '0', o: '0', I: '1', l: '1', i: '1', '0': 'Oo', '1': 'lI' }
 const repairs = (mask: string, id: string) => [...mask].reduce((codes, slot, index) => codes.flatMap(code => (slot === 'X' ? [id[index]] : [id[index], ...(LOOKS_LIKE[id[index]] ?? '')])
@@ -195,25 +151,25 @@ export function resolveCode(directory: Directory, value: string): Resolved[] {
   const { namespace, code } = splitNamespaced(value)
   const written = WRITTEN.test(code) ? code : undefined
   const check = written && (namespace ? (parseCheckedCode(namespace, written) ? 'passed' : 'failed') : 'needs namespace')
-  const single = !code.includes(JUNCTION_SEPARATOR)
-  return code.split(JUNCTION_SEPARATOR).map(part => {
+  return code.split(' ').map(part => {
     const id = check === 'passed' || check === 'failed' ? part.slice(0, 6) : part
-    const shape = parseCode(id)?.shape ?? null, space = namespaceOf(directory, id, namespace), here = (directory.aliases ?? []).filter(alias => alias.namespace === space?.shorthand)
-    const alias = here.find(entry => entry.code === id), aliases = here.filter(entry => entry.of === id)
-    const claim = single && shape && space ? claimOf(directory, space.shorthand, id) : undefined
-    const named = claim && 'key' in claim ? (directory.identifiers ?? []).find(entry => entry.namespace === space!.shorthand && claimedCode(entry) === id) : undefined
-    const near = single && shape && space && (!claim || check === 'failed') ? nearMatches(directory, space.shorthand, id, check === 'passed' || check === 'failed' ? written![6] : undefined) : []
-    return { id, shape, namespace: space, taxonomy: shape ? taxonomyOf(directory, id) : undefined, ...(alias && { alias }), ...(aliases.length ? { aliases } : {}), ...(written && { written }), ...(check && { check }), ...(claim && { claim }), ...(named && { named }), ...(near.length ? { near } : {}) }
+    const shape = parseCode(id)?.shape ?? null, space = namespaceOf(directory, id, namespace)
+    const claim = shape && space ? claimOf(directory, space.shorthand, id) : undefined
+    const junctions = shape && space ? (directory.junctions ?? []).filter(entry => entry.namespace === space.shorthand && entry.chain.includes(id)).sort((a, b) => Number(b.chain.at(-1) === id) - Number(a.chain.at(-1) === id)) : []
+    const near = shape && space && (!claim || check === 'failed') ? nearMatches(directory, space.shorthand, id, check === 'passed' || check === 'failed' ? written![6] : undefined) : []
+    return { id, shape, namespace: space, taxonomy: shape ? taxonomyOf(directory, id) : undefined, ...(written && { written }), ...(check && { check }), ...(claim && { claim }), ...(junctions.length ? { junctions } : {}), ...(near.length ? { near } : {}) }
   })
 }
 
+export const endName = (directory: Directory, { namespace, chain }: Junction) => { const claim = claimOf(directory, namespace, chain[chain.length - 1]); return claim?.name ?? claim?.key ?? '' }
 const shapeName = (directory: Directory, shape: CodeShape) => directory.shapes[shape] ? `${shape} · ${directory.shapes[shape]}` : shape
-const claimText = (claim: Claim) => 'key' in claim ? `key ${claim.key}` : 'chain' in claim ? `chain ${junctionOf(claim)} · ${claim.name}` : `alias of ${claim.of} · ${claim.name}`
-const recordOf = (directory: Directory, alias: Alias) => { const record = claimOf(directory, alias.namespace, alias.of); return record ? [`  record     ${claimText(record)}`] : [] }
+const claimText = ({ key, name }: Allocation) => name ? `${key} · ${name}` : key
+const JUNCTIONS_SHOWN = 5
+const junctionLines = (junctions: Junction[] = []) => [...junctions.slice(0, JUNCTIONS_SHOWN).map(({ chain }) => `  junction   ${chain.join(' ')}`), ...(junctions.length > JUNCTIONS_SHOWN ? [`  and ${junctions.length - JUNCTIONS_SHOWN} more junctions`] : [])]
 const nearLines = (near: NearMatch[] = []) => near.map(({ code, claim }) => `  did you mean ${code}${claim ? ` · ${claimText(claim)}` : ''}`)
 
 export function describeResolved(directory: Directory, resolved: Resolved[]): string {
-  return resolved.map(({ id, shape, namespace, taxonomy, alias, aliases, written, check, claim, named, near }) => (check === 'failed' ? [
+  return resolved.map(({ id, shape, namespace, taxonomy, written, check, claim, junctions, near }) => (check === 'failed' ? [
     `${written}  check failed: a character is wrong, or the ID belongs to another namespace`,
     ...nearLines(near),
   ] : [
@@ -221,17 +177,15 @@ export function describeResolved(directory: Directory, resolved: Resolved[]): st
     ...(shape ? [`  shape      ${shapeName(directory, shape)}`] : []),
     ...(taxonomy ? [`  taxonomy   ${taxonomy.shorthand} · ${taxonomy.name}`] : []),
     ...(namespace ? [`  namespace  ${namespace.shorthand} · ${namespace.name}`] : []),
-    ...(alias ? [`  alias of   ${alias.of} · ${alias.name}`] : []),
-    ...(aliases ? [`  aliases    ${aliases.map(entry => entry.code).join(' ')}`] : []),
-    ...(claim && 'of' in claim ? recordOf(directory, claim) : claim ? [`  claimed    ${claimText(claim)}`] : []),
-    ...(named ? [`  named      ${claimText(named)}`] : []),
+    ...(claim ? [`  claimed    ${claimText(claim)}`] : []),
+    ...junctionLines(junctions),
     ...(check === 'passed' ? [`  check      ${written} passes`] : check ? [`  check      needs the namespace, as in NS ${id}`] : []),
     ...nearLines(near),
   ]).join('\n')).join('\n\n')
 }
 
 export function describeDirectory(directory: Directory, problems: string[] = directoryHealth(directory)): string {
-  const identifiers = directory.identifiers ?? [], aliases = directory.aliases ?? []
+  const junctions = directory.junctions ?? []
   return [
     'Structure',
     '',
@@ -241,8 +195,7 @@ export function describeDirectory(directory: Directory, problems: string[] = dir
     '',
     ...directory.taxonomies.map(({ pattern, name }) => `${pattern}  ${name}`),
     '',
-    ...(identifiers.length ? ['Identifiers', '', ...identifiers.map(identifier => `${identifier.namespace} ${junctionOf(identifier)}  ${identifier.name}`), ''] : []),
-    ...(aliases.length ? ['Aliases', '', ...aliases.map(({ namespace, code, of, name }) => `${namespace} ${code} ${of}  ${name}`), ''] : []),
+    ...(junctions.length ? ['Junctions', '', ...junctions.map(entry => `${entry.namespace} ${entry.chain.join(' ')}  ${endName(directory, entry)}`), ''] : []),
     problems.length ? `${problems.length} problem${problems.length === 1 ? '' : 's'}: see health` : 'healthy',
   ].join('\n')
 }

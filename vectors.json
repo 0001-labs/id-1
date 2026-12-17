@@ -1,5 +1,5 @@
 {
-  "spec": 8,
+  "spec": 9,
   "shapes": {
     "LLNNNN": ["ab1234", "QX0000", "mN9999", "Zz5050", "ab1969"],
     "LLNNLL": ["ab12cd", "QX00YZ", "mN99pq", "co12Ab", "ab69cd"],
@@ -26,11 +26,20 @@
   },
   "junctions": {
     "valid": [
-      { "text": "ab1234-coAbCd", "parts": [{ "code": "ab1234", "shape": "LLNNNN" }, { "code": "coAbCd", "shape": "LLLLLL" }] },
-      { "text": "ab12cd-abcd12-a1b2c3", "parts": [{ "code": "ab12cd", "shape": "LLNNLL" }, { "code": "abcd12", "shape": "LLLLNN" }, { "code": "a1b2c3", "shape": "XXXXXX" }] }
+      { "text": "ab1234 coAbCd", "parts": [{ "code": "ab1234", "shape": "LLNNNN" }, { "code": "coAbCd", "shape": "LLLLLL" }] },
+      { "text": "ab12cd abcd12 a1b2c3", "parts": [{ "code": "ab12cd", "shape": "LLNNLL" }, { "code": "abcd12", "shape": "LLLLNN" }, { "code": "a1b2c3", "shape": "XXXXXX" }] }
     ],
-    "invalid": ["", "ab1234", "ab1234-", "-ab1234", "ab1234--coAbCd", "ab1234-coAbC", "ab1234 coAbCd", "ab1234_coAbCd", "AR ab1234-coAbCd"]
+    "invalid": ["", "ab1234", "ab1234 ", " ab1234", "ab1234  coAbCd", "ab1234 coAbC", "ab1234-coAbCd", "ab1234_coAbCd", "AR ab1234 coAbCd"]
   },
+  "lines": [
+    {"line": "AR coAbCd button", "code": "coAbCd", "key": "button"},
+    {"line": "AR coQrSt lamp Door lamp", "code": "coQrSt", "key": "lamp", "name": "Door lamp"},
+    {"line": "AR Lamp01 Lamps and lights", "code": "Lamp01", "key": "Lamps and lights"},
+    {"line": "AR coWxYz planet", "code": "coWxYz", "key": "planet"},
+    {"line": "AR Lamp01 coQrSt", "chain": ["Lamp01", "coQrSt"]},
+    {"line": "AR Lamp01 coQrSt coAbCd", "chain": ["Lamp01", "coQrSt", "coAbCd"]},
+    {"line": "AR coWxYz coAbCd", "chain": ["coWxYz", "coAbCd"]}
+  ],
   "blocked": {
     "never": ["button", "HeLLoo", "cofatx", "1dead2", "damn12", "Kill00", "abcd42", "abcd69"],
     "allowed": ["planet", "coAbCd", "ab1969", "ab69cd", "abcd70", "a1b2c3"]
