@@ -9,6 +9,7 @@
     "url": "git+https://github.com/0001-labs/id-1.git"
   },
   "files": [
+    ".id",
     "src/",
     "register.mjs",
     "dist/",
@@ -38,6 +39,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "direct": "node scripts/direct.mjs",
     "prepack": "vp pack src/directory.ts commands.mjs --minify --no-dts",
     "check": "vp exec tsrs --noEmit",
     "test": "node --test",

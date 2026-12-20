@@ -74,4 +74,6 @@ console.log(out)
 process.exitCode = code
 ```
 
-Available commands are `overview`, `health`, `resolve`, `tree`, `hardcoded` and `allocate`.
+For optional [Direct lookup](https://id.0001.dev/docs/annotate#direct-lookup), claim `file:src/cart.ts` and `function:total`. Join their IDs in that order. Run `direct <ID>` from the owning project. Keep both IDs when updating paths or names.
+
+Available commands are `overview`, `health`, `resolve`, `direct`, `tree`, `hardcoded` and `allocate`.

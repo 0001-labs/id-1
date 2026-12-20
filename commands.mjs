@@ -1,11 +1,11 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { link, lstat, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { setTimeout } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import './register.mjs'
-const { readDirectory, writeDirectory, directoryHealth, resolveCode, describeResolved, describeDirectory, hardcodedCodes, claimedIn, mintCode, foldCode, splitNamespaced, treePath, namespaceTree } = await import('./src/directory.ts')
+const { readDirectory, writeDirectory, directoryHealth, resolveCode, describeResolved, describeDirectory, hardcodedCodes, claimedIn, mintCode, foldCode, splitNamespaced, parseCode, parseCheckedCode, treePath, namespaceTree } = await import('./src/directory.ts')
 
 export function findDirectory(cwd = process.cwd(), master) {
   let dir = resolve(cwd)
@@ -124,6 +124,60 @@ function locate(tree, here, value) {
   return { directory: here }
 }
 
+function qualifiedIDs(args) {
+  const values = []
+  let namespace
+  for (const word of args.flatMap(arg => arg.split(/\s+/)).filter(Boolean)) {
+    if (/^[A-Z]{2}$/.test(word)) namespace = word
+    else values.push(namespace ? `${namespace} ${word}` : word)
+  }
+  return values
+}
+
+function sourceLocation(cwd, root, source, symbol) {
+  const path = source.slice(5)
+  if (!path || isAbsolute(path) || path.split(/[\\/]/).includes('..')) return { code: 1, out: `Invalid file path in ${source}` }
+  const absolute = join(root, path)
+  if (!existsSync(absolute) || realpathSync(absolute) !== absolute || !statSync(absolute).isFile()) {
+    return { code: 1, out: `Expected a regular file inside the project at ${path}` }
+  }
+  const location = relative(cwd, absolute)
+  if (!symbol) return { code: 0, out: location }
+  const declarations = /^(?:export[ \t]+(?:default[ \t]+)?)?(?:async[ \t]+)?function(?:[ \t]*\*[ \t]*|[ \t]+)([\w$]+)[ \t]*[<(]/gm
+  const text = readFileSync(absolute, 'utf8')
+  const matches = [...text.matchAll(declarations)].filter(match => match[1] === symbol)
+  if (matches.length !== 1) return { code: 1, out: `Expected one declaration of ${symbol} in ${path}, found ${matches.length}` }
+  return { code: 0, out: `${location}:${text.slice(0, matches[0].index).split('\n').length}` }
+}
+
+export function openDirect(cwd = process.cwd()) {
+  const here = realpathSync(cwd), file = findDirectory(here), root = dirname(file)
+  const directory = readDirectory(readFileSync(file, 'utf8'))
+  const problems = directoryHealth(directory)
+  if (problems.length) return () => ({ code: 1, out: problems.join('\n') })
+  const owner = directory.namespaces[0]?.shorthand
+  const keys = new Map(directory.allocations.filter(entry => entry.namespace === owner).map(entry => [entry.code, entry.key]))
+  const files = new Map()
+  for (const { namespace, chain } of directory.junctions) {
+    const [parent, child] = chain
+    if (namespace !== owner || chain.length !== 2 || !keys.get(parent)?.startsWith('file:')) continue
+    files.set(child, files.has(child) ? null : keys.get(parent))
+  }
+  return value => {
+    const { namespace, code } = splitNamespaced(value.trim())
+    if (!code || /\s/.test(code)) return { code: 2, out: `Usage: ${commands.direct.usage}` }
+    if (!owner || (namespace && namespace !== owner)) return { code: 1, out: 'Use the owning .id for Direct lookup' }
+    const id = parseCode(code)?.id ?? parseCheckedCode(owner, code)
+    if (!id) return { code: 1, out: `Invalid ID or check character: ${code}` }
+    const key = keys.get(id)
+    if (key?.startsWith('file:')) return sourceLocation(here, root, key)
+    if (!key?.startsWith('function:') || !key.slice(9)) return { code: 1, out: `No Direct target for ${id}` }
+    const source = files.get(id)
+    if (!source) return { code: 1, out: `${key} needs exactly one file junction` }
+    return sourceLocation(here, root, source, key.slice(9))
+  }
+}
+
 export const commands = {
   overview: {
     usage: 'overview',
@@ -139,12 +193,7 @@ export const commands = {
     usage: 'resolve [NS] <ID…>',
     summary: 'The shape, taxonomy, namespace, words and junctions of each ID, its check character, and near matches; exits 1 when a check fails',
     run: ({ args = [], cwd, master, roots, ask } = {}) => {
-      const values = []
-      let namespace
-      for (const word of args.flatMap(arg => arg.split(/\s+/)).filter(Boolean)) {
-        if (/^[A-Z]{2}$/.test(word)) namespace = word
-        else values.push(namespace ? `${namespace} ${word}` : word)
-      }
+      const values = qualifiedIDs(args)
       if (!values.length) return { code: 2, out: `Usage: ${commands.resolve.usage}` }
       const file = findDirectory(cwd, master), tree = master && openTree(master, roots)
       const here = tree && resolve(file) === tree.top.file ? tree.top.directory : readDirectory(readFileSync(file, 'utf8'))
@@ -158,6 +207,16 @@ export const commands = {
         return [...where, describeResolved(directory, entries), ...(record ? [`  record     ${[record.kind, record.title, record.status].filter(Boolean).join(' · ')}`, ...(record.parent ? [`  within     ${record.parent}`] : []), ...(record.items ? [`  holds      ${record.items.length}`] : []), ...(record.link ? [`  link       ${record.link}`] : [])] : [])].join('\n')
       }).join('\n\n') })
       return ask ? Promise.all(resolved.map(each => askable(each) ? ask({ namespace: each.entries[0].namespace?.shorthand, id: each.entries[0].id }) : null)).then(finish) : finish([])
+    },
+  },
+  direct: {
+    usage: 'direct [NS] <ID…>',
+    summary: 'Locate files and named functions in the nearest .id by exact ID',
+    run: ({ args = [], cwd } = {}) => {
+      const values = qualifiedIDs(args)
+      if (!values.length) return { code: 2, out: `Usage: ${commands.direct.usage}` }
+      const results = values.map(openDirect(cwd))
+      return { code: results.some(result => result.code) ? 1 : 0, out: results.map(result => result.out).join('\n') }
     },
   },
   tree: {
