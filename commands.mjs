@@ -1,10 +1,9 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { link, lstat, mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { link, lstat, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
-import { createRequire } from 'node:module'
 import { setTimeout } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import './register.mjs'
 const { readDirectory, writeDirectory, directoryHealth, resolveCode, describeResolved, describeDirectory, hardcodedCodes, claimedIn, mintCode, foldCode, splitNamespaced, parseCode, parseCheckedCode, treePath, namespaceTree } = await import('./src/directory.ts')
 
@@ -90,12 +89,12 @@ export async function allocate(file, namespace, key, pattern) {
   }
 }
 
-const SCRIPT = /\.[cm]?[jt]sx?$/
+const SOURCE = /\.[cm]?[jt]sx?$|\.swift$/
 const filesUnder = (paths, keep) => paths.flatMap(function walk(path) {
   if (!statSync(path).isDirectory()) return keep(basename(path)) ? [path] : []
   return readdirSync(path, { withFileTypes: true }).flatMap(entry => !entry.isDirectory() ? (keep(entry.name) ? [join(path, entry.name)] : []) : entry.name.startsWith('.') || ['node_modules', 'dist', 'build'].includes(entry.name) ? [] : walk(join(path, entry.name)))
 })
-const sources = paths => Object.fromEntries(filesUnder(paths, name => !name.startsWith('.') && (SCRIPT.test(name) || name.endsWith('.swift'))).map(path => [path, readFileSync(path, 'utf8')]))
+const sources = paths => Object.fromEntries(filesUnder(paths, name => !name.startsWith('.') && SOURCE.test(name)).map(path => [path, readFileSync(path, 'utf8')]))
 
 export function openTree(master, roots = [dirname(master)]) {
   const parse = file => ({ file, directory: readDirectory(readFileSync(file, 'utf8')) })
@@ -135,13 +134,10 @@ function qualifiedIDs(args) {
   return values
 }
 
-const idFilename = (path, id) => join(dirname(path), id + extname(path))
-
-function sourceLocation(cwd, root, { key, code }, symbol) {
+function sourceLocation(cwd, root, { key }, symbol) {
   const path = key.slice(5)
   if (!path || isAbsolute(path) || path.split(/[\\/]/).includes('..')) return { code: 1, out: `Invalid file path in ${key}` }
-  const named = join(root, path)
-  const absolute = existsSync(named) ? named : idFilename(named, code)
+  const absolute = join(root, path)
   if (!statSync(absolute, { throwIfNoEntry: false })?.isFile() || realpathSync(absolute) !== absolute) {
     return { code: 1, out: `Expected a regular file inside the project at ${path}` }
   }
@@ -183,65 +179,6 @@ function directIndex(cwd, file, directory) {
     const source = files.get(id)
     if (!source) return { code: 1, out: `${key} needs exactly one file junction` }
     return sourceLocation(here, root, source, key.slice(9))
-  }
-}
-
-function rewriteImports(ts, text, path, names) {
-  const imports = ts.preProcessFile(text, true, true).importedFiles
-  for (const { fileName, pos, end } of imports.reverse()) {
-    if (!/^\.\.?\//.test(fileName)) continue
-    const reference = join(dirname(path), fileName)
-    const targets = names.get(reference)
-    if (targets?.length !== 1 || text.slice(pos + 1, end + 1) !== fileName) {
-      throw new Error(`${path}: expected one catalogued file for ${fileName}`)
-    }
-    const next = relative(dirname(path), targets[0]).split(sep).join('/')
-    text = text.slice(0, pos + 1) + (next.startsWith('../') ? next : './' + next) + text.slice(end + 1)
-  }
-  return text
-}
-
-async function filenames({ cwd = process.cwd(), args = [], typescript } = {}) {
-  if (args.length !== 1 || !args[0]) return { code: 2, out: `Usage: ${commands.filenames.usage}` }
-  const output = resolve(cwd, args[0])
-  let created = false
-  try {
-    const file = findDirectory(cwd), root = realpathSync(dirname(file))
-    const text = await readFile(file, 'utf8'), directory = readDirectory(text)
-    const lookup = directIndex(root, file, directory)
-    const names = new Map(), files = new Map()
-    const add = (key, target) => names.set(key, [...(names.get(key) ?? []), target])
-    for (const { namespace, code, key } of directory.allocations) {
-      if (namespace !== directory.namespaces[0]?.shorthand || !key.startsWith('file:')) continue
-      const source = lookup(code)
-      if (source.code) return source
-      const path = source.out, next = idFilename(path, code), ext = extname(path)
-      if (!SCRIPT.test(path) || /\.d\.[cm]?ts$/.test(path)) throw new Error(`Expected a JavaScript or TypeScript source file: ${path}`)
-      if (files.has(path)) throw new Error(`Multiple IDs for ${path}`)
-      files.set(path, next)
-      add(path, next)
-      add(path.slice(0, -ext.length), next.slice(0, -ext.length))
-      if (ext.includes('t')) add(path.slice(0, -ext.length) + ext.replace('t', 'j'), next.slice(0, -ext.length) + ext.replace('t', 'j'))
-    }
-    if (!files.size) throw new Error('No file claims in this namespace')
-    const ts = typescript ?? createRequire(import.meta.url)('typescript')
-    const writes = new Map()
-    for (const [path, next] of files) {
-      if (next !== path && files.has(next)) throw new Error(`ID filename conflicts with another claim: ${next}`)
-      writes.set(next, rewriteImports(ts, await readFile(join(root, path), 'utf8'), path, names))
-    }
-    await mkdir(output)
-    created = true
-    for (const [path, body] of writes) {
-      await mkdir(dirname(join(output, path)), { recursive: true })
-      await writeFile(join(output, path), body, { flag: 'wx' })
-    }
-    await writeFile(join(output, '.id'), text, { flag: 'wx' })
-    return { code: 0, out: [...files].map(([path, next]) => `${path} → ${next}`).join('\n') }
-  } catch (error) {
-    if (created) await rm(output, { recursive: true, force: true })
-    if (error.code === 'MODULE_NOT_FOUND') return { code: 1, out: 'Install TypeScript in the host project or pass typescript to filenames.run' }
-    return { code: 1, out: error.message }
   }
 }
 
@@ -296,11 +233,6 @@ export const commands = {
       const results = values.map(openDirect(cwd))
       return { code: results.some(result => result.code) ? 1 : 0, out: results.map(result => result.out).join('\n') }
     },
-  },
-  filenames: {
-    usage: 'filenames <new-folder>',
-    summary: 'Write a new JavaScript or TypeScript source folder with ID filenames and updated relative imports',
-    run: filenames,
   },
   tree: {
     usage: 'tree',

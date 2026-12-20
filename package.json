@@ -41,7 +41,6 @@
   "scripts": {
     "direct": "node scripts/id.mjs direct",
     "resolve": "node scripts/id.mjs resolve",
-    "filenames": "node scripts/id.mjs filenames",
     "prepack": "vp pack src/directory.ts commands.mjs --minify --no-dts",
     "check": "vp exec tsrs --noEmit",
     "test": "node --test",

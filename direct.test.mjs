@@ -42,6 +42,7 @@ test('Direct is local and exact, even with a host and a checked ID', async t => 
   for (const value of ['AR fnAbCd', 'fnabcd', 'fnAbCe', 'fnAbCd!', 'total', '']) assert.notEqual(lookup(value).code, 0)
   assert.equal(lookup('fnAbCd fi12Ab').code, 2)
   await rm(join(cwd, 'src/cart.ts'))
+  await writeFile(join(cwd, 'src/fi12Ab.ts'), 'function total() {}')
   assert.equal(lookup('fnAbCd').code, 1)
   assert.equal(lookup('fi12Ab').code, 1)
   assert.match(commands.resolve.run({ cwd, args: ['fnAbCd'] }).out, /source +unavailable/)
@@ -61,34 +62,6 @@ test('resolve includes source by default and uses the owning catalogue across pr
   for (const value of ['fnAbCe', 'fnabcd', checkedCode('SH', 'fnAbCd').replace(/^f/, 'g')]) {
     assert.doesNotMatch(commands.resolve.run({ cwd, args: ['SH', value] }).out, /source +/)
   }
-})
-
-test('ID filenames are explicit, preserve keys and rewrite imports without touching originals', async t => {
-  const cwd = await project(t)
-  const text = catalogue + 'SH fi34Cd file:src/shop.ts\n'
-  const body = "export { total } from './cart'\nconst path = './cart'\nconst load = import('./cart.js')\n"
-  await writeFile(join(cwd, '.id'), text)
-  await writeFile(join(cwd, 'src/shop.ts'), body)
-  const args = ['output']
-  const out = join(cwd, 'output')
-  assert.equal((await commands.filenames.run({ cwd })).code, 2)
-  assert.equal((await commands.filenames.run({ cwd, args })).code, 0)
-  assert.equal((await commands.filenames.run({ cwd, args })).code, 1)
-  assert.equal(await readFile(join(out, '.id'), 'utf8'), text)
-  assert.equal(await readFile(join(cwd, 'src/shop.ts'), 'utf8'), body)
-  assert.equal(await readFile(join(out, 'src/fi34Cd.ts'), 'utf8'), body.replace("from './cart'", "from './fi12Ab'").replace('./cart.js', './fi12Ab.js'))
-  assert.equal(openDirect(cwd)('fnAbCd').out, 'src/cart.ts:2')
-  assert.equal(openDirect(out)('fnAbCd').out, 'src/fi12Ab.ts:2')
-  assert.match(commands.resolve.run({ cwd: out, args: ['fnAbCd'] }).out, /source +src\/fi12Ab.ts:2/)
-})
-
-test('an unclaimed relative import stops the export before creating output', async t => {
-  const cwd = await project(t)
-  await writeFile(join(cwd, 'src/cart.ts'), "import './unclaimed'\n")
-  const result = await commands.filenames.run({ cwd, args: ['output'] })
-  assert.equal(result.code, 1)
-  assert.match(result.out, /unclaimed/)
-  await mkdir(join(cwd, 'output'))
 })
 
 test('Direct refreshes lines, rejects ambiguity and follows the same IDs after a move and rename', async t => {

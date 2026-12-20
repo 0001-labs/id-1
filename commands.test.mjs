@@ -16,6 +16,21 @@ const run = (cwd, name, ...args) => new Promise((resolve, reject) => {
   child.on('exit', code => code ? reject(new Error(error)) : resolve(output.trim()))
 })
 const SHAPES = 'LLNNNN\nLLNNLL\nLLLLNN\nLLLLLL\nXXXXXX\n'
+test('a fresh process resolves the same saved ID after the source moves', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'id1-'))
+  t.after(() => rm(cwd, { recursive: true, force: true }))
+  const directory = SHAPES + 'SH Shop\nfiNNLL File\nfnLLLL Function\nSH fi12Ab file:cart.ts\nSH fnAbCd function:total\nSH fi12Ab fnAbCd\n'
+  const saved = 'SH fnAbCd'
+  await writeFile(join(cwd, '.id'), directory)
+  await writeFile(join(cwd, 'cart.ts'), 'export function total() {}')
+  assert.match(await run(cwd, 'resolve', saved), /source +cart\.ts:1$/)
+  await writeFile(join(cwd, 'price.ts'), '\nexport function sum() {}')
+  await writeFile(join(cwd, '.id'), directory.replace('cart.ts', 'price.ts').replace('function:total', 'function:sum'))
+  const next = await run(cwd, 'resolve', saved)
+  assert.match(next, /claimed +function:sum/)
+  assert.match(next, /source +price\.ts:2$/)
+})
+
 test('allocations round trip and are unique within each namespace', () => {
   const directory = readDirectory('LLNNNN\nLLNNLL\nLLLLNN\nLLLLLL\nXXXXXX\nAB First\nCD Second\ncoLLLL Component\nAB coAbCd button\nAB coWxYz fridge\nCD coAbCd button\n')
   assert.deepEqual(directoryHealth(directory), [])

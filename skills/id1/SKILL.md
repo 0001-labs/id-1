@@ -51,7 +51,7 @@ The first word is the key and any more words are its name. Several words startin
 
 A child with its own catalogue gets a namespace and `.id`. List child namespaces alphabetically after the parent’s own line. The first file listing a namespace is its parent. A child listing its parent is a reference. Pass the top file as `master` and search folders as `roots` for cross-file resolution.
 
-Run `resolve coAbCd` for shape, taxonomy, namespace, words and junctions. Near matches are suggestions. For unclaimed IDs, ask the owning application or use a host with `ask`.
+Save the namespace, ID and purpose in the task handoff. On resuming, run `resolve SH coAbCd` first. Verify the claim and current source. Search again if missing or unrelated. Near matches are suggestions. Ask the owning application about unclaimed IDs.
 
 `resolve SH coAbCd1` checks the seventh symbol in releases 8 and 9. For older checked forms, confirm the original ID with the issuing version and regenerate it with `checkedCode`. Keep only six characters in storage.
 
@@ -74,6 +74,6 @@ console.log(out)
 process.exitCode = code
 ```
 
-For [Direct lookup](https://id.0001.dev/docs/annotate#direct-lookup), claim `file:src/cart.ts` and `function:total`. Join their IDs in that order. `resolve` shows their locations automatically. `direct` prints locations alone. Keep IDs on moves and renames. Only `filenames <new-folder>` exports a copy with ID filenames.
+For [Direct lookup](https://id.0001.dev/docs/annotate#direct-lookup), claim `file:src/cart.ts` and `function:total`. Join their IDs in that order. `resolve` shows their locations automatically. `direct` prints locations alone. Keep IDs on moves and renames.
 
-Available commands are `overview`, `health`, `resolve`, `direct`, `filenames`, `tree`, `hardcoded` and `allocate`.
+Available commands are `overview`, `health`, `resolve`, `direct`, `tree`, `hardcoded` and `allocate`.
