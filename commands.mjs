@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { link, lstat, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { link, lstat, mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
+import { createRequire } from 'node:module'
 import { setTimeout } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import './register.mjs'
 const { readDirectory, writeDirectory, directoryHealth, resolveCode, describeResolved, describeDirectory, hardcodedCodes, claimedIn, mintCode, foldCode, splitNamespaced, parseCode, parseCheckedCode, treePath, namespaceTree } = await import('./src/directory.ts')
 
@@ -89,12 +90,12 @@ export async function allocate(file, namespace, key, pattern) {
   }
 }
 
-const SOURCE = /\.(c|m)?(j|t)sx?$|\.swift$/
+const SCRIPT = /\.[cm]?[jt]sx?$/
 const filesUnder = (paths, keep) => paths.flatMap(function walk(path) {
   if (!statSync(path).isDirectory()) return keep(basename(path)) ? [path] : []
   return readdirSync(path, { withFileTypes: true }).flatMap(entry => !entry.isDirectory() ? (keep(entry.name) ? [join(path, entry.name)] : []) : entry.name.startsWith('.') || ['node_modules', 'dist', 'build'].includes(entry.name) ? [] : walk(join(path, entry.name)))
 })
-const sources = paths => Object.fromEntries(filesUnder(paths, name => !name.startsWith('.') && SOURCE.test(name)).map(path => [path, readFileSync(path, 'utf8')]))
+const sources = paths => Object.fromEntries(filesUnder(paths, name => !name.startsWith('.') && (SCRIPT.test(name) || name.endsWith('.swift'))).map(path => [path, readFileSync(path, 'utf8')]))
 
 export function openTree(master, roots = [dirname(master)]) {
   const parse = file => ({ file, directory: readDirectory(readFileSync(file, 'utf8')) })
@@ -134,11 +135,14 @@ function qualifiedIDs(args) {
   return values
 }
 
-function sourceLocation(cwd, root, source, symbol) {
-  const path = source.slice(5)
-  if (!path || isAbsolute(path) || path.split(/[\\/]/).includes('..')) return { code: 1, out: `Invalid file path in ${source}` }
-  const absolute = join(root, path)
-  if (!existsSync(absolute) || realpathSync(absolute) !== absolute || !statSync(absolute).isFile()) {
+const idFilename = (path, id) => join(dirname(path), id + extname(path))
+
+function sourceLocation(cwd, root, { key, code }, symbol) {
+  const path = key.slice(5)
+  if (!path || isAbsolute(path) || path.split(/[\\/]/).includes('..')) return { code: 1, out: `Invalid file path in ${key}` }
+  const named = join(root, path)
+  const absolute = existsSync(named) ? named : idFilename(named, code)
+  if (!statSync(absolute, { throwIfNoEntry: false })?.isFile() || realpathSync(absolute) !== absolute) {
     return { code: 1, out: `Expected a regular file inside the project at ${path}` }
   }
   const location = relative(cwd, absolute)
@@ -151,17 +155,21 @@ function sourceLocation(cwd, root, source, symbol) {
 }
 
 export function openDirect(cwd = process.cwd()) {
-  const here = realpathSync(cwd), file = findDirectory(here), root = dirname(file)
-  const directory = readDirectory(readFileSync(file, 'utf8'))
+  const file = findDirectory(cwd)
+  return directIndex(cwd, file, readDirectory(readFileSync(file, 'utf8')))
+}
+
+function directIndex(cwd, file, directory) {
+  const here = realpathSync(cwd), root = realpathSync(dirname(file))
   const problems = directoryHealth(directory)
   if (problems.length) return () => ({ code: 1, out: problems.join('\n') })
   const owner = directory.namespaces[0]?.shorthand
-  const keys = new Map(directory.allocations.filter(entry => entry.namespace === owner).map(entry => [entry.code, entry.key]))
+  const claims = new Map(directory.allocations.filter(entry => entry.namespace === owner).map(entry => [entry.code, entry]))
   const files = new Map()
   for (const { namespace, chain } of directory.junctions) {
     const [parent, child] = chain
-    if (namespace !== owner || chain.length !== 2 || !keys.get(parent)?.startsWith('file:')) continue
-    files.set(child, files.has(child) ? null : keys.get(parent))
+    if (namespace !== owner || chain.length !== 2 || !claims.get(parent)?.key.startsWith('file:')) continue
+    files.set(child, files.has(child) ? null : claims.get(parent))
   }
   return value => {
     const { namespace, code } = splitNamespaced(value.trim())
@@ -169,12 +177,71 @@ export function openDirect(cwd = process.cwd()) {
     if (!owner || (namespace && namespace !== owner)) return { code: 1, out: 'Use the owning .id for Direct lookup' }
     const id = parseCode(code)?.id ?? parseCheckedCode(owner, code)
     if (!id) return { code: 1, out: `Invalid ID or check character: ${code}` }
-    const key = keys.get(id)
-    if (key?.startsWith('file:')) return sourceLocation(here, root, key)
+    const claim = claims.get(id), key = claim?.key
+    if (key?.startsWith('file:')) return sourceLocation(here, root, claim)
     if (!key?.startsWith('function:') || !key.slice(9)) return { code: 1, out: `No Direct target for ${id}` }
     const source = files.get(id)
     if (!source) return { code: 1, out: `${key} needs exactly one file junction` }
     return sourceLocation(here, root, source, key.slice(9))
+  }
+}
+
+function rewriteImports(ts, text, path, names) {
+  const imports = ts.preProcessFile(text, true, true).importedFiles
+  for (const { fileName, pos, end } of imports.reverse()) {
+    if (!/^\.\.?\//.test(fileName)) continue
+    const reference = join(dirname(path), fileName)
+    const targets = names.get(reference)
+    if (targets?.length !== 1 || text.slice(pos + 1, end + 1) !== fileName) {
+      throw new Error(`${path}: expected one catalogued file for ${fileName}`)
+    }
+    const next = relative(dirname(path), targets[0]).split(sep).join('/')
+    text = text.slice(0, pos + 1) + (next.startsWith('../') ? next : './' + next) + text.slice(end + 1)
+  }
+  return text
+}
+
+async function filenames({ cwd = process.cwd(), args = [], typescript } = {}) {
+  if (args.length !== 1 || !args[0]) return { code: 2, out: `Usage: ${commands.filenames.usage}` }
+  const output = resolve(cwd, args[0])
+  let created = false
+  try {
+    const file = findDirectory(cwd), root = realpathSync(dirname(file))
+    const text = await readFile(file, 'utf8'), directory = readDirectory(text)
+    const lookup = directIndex(root, file, directory)
+    const names = new Map(), files = new Map()
+    const add = (key, target) => names.set(key, [...(names.get(key) ?? []), target])
+    for (const { namespace, code, key } of directory.allocations) {
+      if (namespace !== directory.namespaces[0]?.shorthand || !key.startsWith('file:')) continue
+      const source = lookup(code)
+      if (source.code) return source
+      const path = source.out, next = idFilename(path, code), ext = extname(path)
+      if (!SCRIPT.test(path) || /\.d\.[cm]?ts$/.test(path)) throw new Error(`Expected a JavaScript or TypeScript source file: ${path}`)
+      if (files.has(path)) throw new Error(`Multiple IDs for ${path}`)
+      files.set(path, next)
+      add(path, next)
+      add(path.slice(0, -ext.length), next.slice(0, -ext.length))
+      if (ext.includes('t')) add(path.slice(0, -ext.length) + ext.replace('t', 'j'), next.slice(0, -ext.length) + ext.replace('t', 'j'))
+    }
+    if (!files.size) throw new Error('No file claims in this namespace')
+    const ts = typescript ?? createRequire(import.meta.url)('typescript')
+    const writes = new Map()
+    for (const [path, next] of files) {
+      if (next !== path && files.has(next)) throw new Error(`ID filename conflicts with another claim: ${next}`)
+      writes.set(next, rewriteImports(ts, await readFile(join(root, path), 'utf8'), path, names))
+    }
+    await mkdir(output)
+    created = true
+    for (const [path, body] of writes) {
+      await mkdir(dirname(join(output, path)), { recursive: true })
+      await writeFile(join(output, path), body, { flag: 'wx' })
+    }
+    await writeFile(join(output, '.id'), text, { flag: 'wx' })
+    return { code: 0, out: [...files].map(([path, next]) => `${path} → ${next}`).join('\n') }
+  } catch (error) {
+    if (created) await rm(output, { recursive: true, force: true })
+    if (error.code === 'MODULE_NOT_FOUND') return { code: 1, out: 'Install TypeScript in the host project or pass typescript to filenames.run' }
+    return { code: 1, out: error.message }
   }
 }
 
@@ -191,20 +258,31 @@ export const commands = {
   },
   resolve: {
     usage: 'resolve [NS] <ID…>',
-    summary: 'The shape, taxonomy, namespace, words and junctions of each ID, its check character, and near matches; exits 1 when a check fails',
-    run: ({ args = [], cwd, master, roots, ask } = {}) => {
+    summary: 'Describe IDs and show the source location for exact file and function claims; exits 1 when a check fails',
+    run: ({ args = [], cwd = process.cwd(), master, roots, ask } = {}) => {
       const values = qualifiedIDs(args)
       if (!values.length) return { code: 2, out: `Usage: ${commands.resolve.usage}` }
       const file = findDirectory(cwd, master), tree = master && openTree(master, roots)
       const here = tree && resolve(file) === tree.top.file ? tree.top.directory : readDirectory(readFileSync(file, 'utf8'))
+      const indexes = new Map()
       const resolved = values.map(value => {
-        const { directory, path, file, value: found = value } = tree ? locate(tree, here, value) : { directory: here }
-        return { directory, entries: resolveCode(directory, found), where: path && (path.length > 1 || directory !== here) ? [`${path.join(' › ')}${file ? `  ${tree.short(file)}` : ''}`] : [] }
+        const { directory, path, file: catalogue, value: found = value } = tree ? locate(tree, here, value) : { directory: here }
+        const entries = resolveCode(directory, found)
+        const [entry] = entries
+        const where = path && (path.length > 1 || directory !== here) ? [`${path.join(' › ')}${catalogue ? `  ${tree.short(catalogue)}` : ''}`] : []
+        let source
+        if (entry.check !== 'failed' && entry.claim?.namespace === directory.namespaces[0]?.shorthand && /^(file|function):/.test(entry.claim?.key)) {
+          if (!indexes.has(directory)) indexes.set(directory, directIndex(cwd, catalogue ?? file, directory))
+          try { source = indexes.get(directory)(entry.id) }
+          catch (error) { source = { code: 1, out: error.message } }
+        }
+        return { directory, entries, where, source }
       })
-      const askable = ({ entries: [entry, ...rest] }) => !rest.length && entry.shape && entry.check !== 'failed'
-      const finish = records => ({ code: resolved.some(({ entries }) => entries.some(entry => entry.check === 'failed')) ? 1 : 0, out: resolved.map(({ directory, entries, where }, index) => {
+      const askable = ({ entries: [entry, ...rest], source }) => !source && !rest.length && entry.shape && entry.check !== 'failed'
+      const finish = records => ({ code: resolved.some(({ entries }) => entries.some(entry => entry.check === 'failed')) ? 1 : 0, out: resolved.map(({ directory, entries, where, source }, index) => {
         const record = records[index]
-        return [...where, describeResolved(directory, entries), ...(record ? [`  record     ${[record.kind, record.title, record.status].filter(Boolean).join(' · ')}`, ...(record.parent ? [`  within     ${record.parent}`] : []), ...(record.items ? [`  holds      ${record.items.length}`] : []), ...(record.link ? [`  link       ${record.link}`] : [])] : [])].join('\n')
+        const location = source ? [`  source     ${source.code ? 'unavailable · ' : ''}${source.out}`] : []
+        return [...where, describeResolved(directory, entries), ...location, ...(record ? [`  record     ${[record.kind, record.title, record.status].filter(Boolean).join(' · ')}`, ...(record.parent ? [`  within     ${record.parent}`] : []), ...(record.items ? [`  holds      ${record.items.length}`] : []), ...(record.link ? [`  link       ${record.link}`] : [])] : [])].join('\n')
       }).join('\n\n') })
       return ask ? Promise.all(resolved.map(each => askable(each) ? ask({ namespace: each.entries[0].namespace?.shorthand, id: each.entries[0].id }) : null)).then(finish) : finish([])
     },
@@ -218,6 +296,11 @@ export const commands = {
       const results = values.map(openDirect(cwd))
       return { code: results.some(result => result.code) ? 1 : 0, out: results.map(result => result.out).join('\n') }
     },
+  },
+  filenames: {
+    usage: 'filenames <new-folder>',
+    summary: 'Write a new JavaScript or TypeScript source folder with ID filenames and updated relative imports',
+    run: filenames,
   },
   tree: {
     usage: 'tree',

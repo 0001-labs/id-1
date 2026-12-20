@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import ts from 'typescript'
 import { commands, openDirect } from './commands.mjs'
@@ -29,7 +29,7 @@ async function project(t) {
   return cwd
 }
 
-test('Direct is local, exact and opt-in, even with a host and a checked ID', async t => {
+test('Direct is local and exact, even with a host and a checked ID', async t => {
   const cwd = await project(t)
   const lookup = openDirect(cwd)
   assert.deepEqual(lookup('fi12Ab'), { code: 0, out: 'src/cart.ts' })
@@ -44,8 +44,51 @@ test('Direct is local, exact and opt-in, even with a host and a checked ID', asy
   await rm(join(cwd, 'src/cart.ts'))
   assert.equal(lookup('fnAbCd').code, 1)
   assert.equal(lookup('fi12Ab').code, 1)
-  assert.match(commands.resolve.run({ cwd, args: ['fnAbCd'] }).out, /claimed +function:total/)
+  assert.match(commands.resolve.run({ cwd, args: ['fnAbCd'] }).out, /source +unavailable/)
   assert.equal(commands.health.run({ cwd }).code, 0)
+})
+
+test('resolve includes source by default and uses the owning catalogue across projects', async t => {
+  const cwd = await project(t)
+  const local = await commands.resolve.run({ cwd, args: ['fi12Ab', 'fnAbCd'], ask: assert.fail })
+  assert.match(local.out, /source +src\/cart.ts\n/)
+  assert.match(local.out, /source +src\/cart.ts:2$/)
+  assert.match(local.out, /claimed +function:total/)
+  const master = join(cwd, 'master')
+  await writeFile(master, 'LLNNNN\nLLNNLL\nLLLLNN\nLLLLLL\nXXXXXX\nAR Architecture\nSH Shop\n')
+  const remote = await commands.resolve.run({ cwd: dirname(cwd), master, roots: [join(cwd, '.id')], args: ['SH', checkedCode('SH', 'fnAbCd')], ask: assert.fail })
+  assert.ok(remote.out.endsWith(basename(cwd) + '/src/cart.ts:2'))
+  for (const value of ['fnAbCe', 'fnabcd', checkedCode('SH', 'fnAbCd').replace(/^f/, 'g')]) {
+    assert.doesNotMatch(commands.resolve.run({ cwd, args: ['SH', value] }).out, /source +/)
+  }
+})
+
+test('ID filenames are explicit, preserve keys and rewrite imports without touching originals', async t => {
+  const cwd = await project(t)
+  const text = catalogue + 'SH fi34Cd file:src/shop.ts\n'
+  const body = "export { total } from './cart'\nconst path = './cart'\nconst load = import('./cart.js')\n"
+  await writeFile(join(cwd, '.id'), text)
+  await writeFile(join(cwd, 'src/shop.ts'), body)
+  const args = ['output']
+  const out = join(cwd, 'output')
+  assert.equal((await commands.filenames.run({ cwd })).code, 2)
+  assert.equal((await commands.filenames.run({ cwd, args })).code, 0)
+  assert.equal((await commands.filenames.run({ cwd, args })).code, 1)
+  assert.equal(await readFile(join(out, '.id'), 'utf8'), text)
+  assert.equal(await readFile(join(cwd, 'src/shop.ts'), 'utf8'), body)
+  assert.equal(await readFile(join(out, 'src/fi34Cd.ts'), 'utf8'), body.replace("from './cart'", "from './fi12Ab'").replace('./cart.js', './fi12Ab.js'))
+  assert.equal(openDirect(cwd)('fnAbCd').out, 'src/cart.ts:2')
+  assert.equal(openDirect(out)('fnAbCd').out, 'src/fi12Ab.ts:2')
+  assert.match(commands.resolve.run({ cwd: out, args: ['fnAbCd'] }).out, /source +src\/fi12Ab.ts:2/)
+})
+
+test('an unclaimed relative import stops the export before creating output', async t => {
+  const cwd = await project(t)
+  await writeFile(join(cwd, 'src/cart.ts'), "import './unclaimed'\n")
+  const result = await commands.filenames.run({ cwd, args: ['output'] })
+  assert.equal(result.code, 1)
+  assert.match(result.out, /unclaimed/)
+  await mkdir(join(cwd, 'output'))
 })
 
 test('Direct refreshes lines, rejects ambiguity and follows the same IDs after a move and rename', async t => {

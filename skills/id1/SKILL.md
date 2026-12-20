@@ -74,6 +74,6 @@ console.log(out)
 process.exitCode = code
 ```
 
-For optional [Direct lookup](https://id.0001.dev/docs/annotate#direct-lookup), claim `file:src/cart.ts` and `function:total`. Join their IDs in that order. Run `direct <ID>` from the owning project. Keep both IDs when updating paths or names.
+For [Direct lookup](https://id.0001.dev/docs/annotate#direct-lookup), claim `file:src/cart.ts` and `function:total`. Join their IDs in that order. `resolve` shows their locations automatically. `direct` prints locations alone. Keep IDs on moves and renames. Only `filenames <new-folder>` exports a copy with ID filenames.
 
-Available commands are `overview`, `health`, `resolve`, `direct`, `tree`, `hardcoded` and `allocate`.
+Available commands are `overview`, `health`, `resolve`, `direct`, `filenames`, `tree`, `hardcoded` and `allocate`.
