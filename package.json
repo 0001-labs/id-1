@@ -1,6 +1,6 @@
 {
   "name": "@0001-labs/id-1",
-  "version": "9.0.0",
+  "version": "9.0.1",
   "description": "Six-character IDs for agents: five shapes, taxonomy and namespaces, and .id commands a host CLI registers.",
   "license": "MIT",
   "homepage": "https://id.0001.dev/docs",
