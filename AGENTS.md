@@ -14,7 +14,7 @@ ID-1 is for anyone to use on their own. It is not tied to 0001 or to System, whi
 
 ## System parts
 
-System node: `id1` ([map](https://sy.0001.dev/system?focus=id1)). Follow the studio’s Selecting System requirements workflow; inspect current edges for Stack dependencies and their evidence.
+System node: `id1`. Follow the studio’s Selecting System requirements workflow; inspect current edges for Stack dependencies and their evidence.
 
 - Recorded relationships — shared: `documentation`; dependency: `sharing`.
 - Decisions/exceptions: Putting it in a product below leaves database uniqueness and domain terminology to consumers. ID-1 supplies identifiers, not authentication.
