@@ -5,6 +5,7 @@ Item
 XXXXXX
 IL ID library
 fiNNLL File
+rqNNLL Requirements
 fnLLLL Function
 IL fi49QE file:src/identifier.ts
 IL fi82PJ file:src/check.ts
@@ -70,6 +71,32 @@ IL fnTNSx function:locateScanFrame
 IL fnnLZs function:readRgbaScanFrame
 IL fnUDLj function:rgbaLuminance
 IL fnBHve function:locateRgbaScanFrame
+IL rq40uN requirement:shapes Every ID has six characters and one of five shapes
+IL rq75Zx requirement:own-words Each project gives the shapes its own words
+IL rq12wo requirement:namespaces Two capitals name the catalogue an ID belongs to
+IL rq11iF requirement:taxonomies Two small letters at the start say what kind of thing an ID names
+IL rq63go requirement:reserved-pairs A pair kept for one kind is never drawn for another
+IL rq38TE requirement:claim A drawn ID that is taken is drawn again, up to 20 times
+IL rq21gf requirement:pool-full When no ID is free it fails and names the pattern. An ID is never reused
+IL rq88qJ requirement:look-alikes Two IDs that look alike are never both claimed
+IL rq04Rz requirement:blocked-words A drawn ID never spells a blocked word
+IL rq20RH requirement:stable An ID stays the same when the thing it names moves or gets a new name
+IL rq35Hw requirement:no-access Knowing an ID opens nothing. The app decides who may see what
+IL rq41nm requirement:check-character A seventh character shows when an ID was copied wrong
+IL rq38nG requirement:catalogue One .id file at the root says what each ID is
+IL rq13oH requirement:junctions A line of only IDs joins them, from the wider thing to the narrower
+IL rq59RJ requirement:health Every wrong line in the file is reported and fails the build
+IL rq54xB requirement:allocate The same key always gets the same ID, also when two agents claim at once
+IL rq41Hw requirement:resolve Any ID can be looked up to see what it is and where its code is
+IL rq35PG requirement:near-matches An unknown ID gets up to five likely matches
+IL rq91LE requirement:tree Several .id files read as one tree from the top file
+IL rq56gb requirement:hardcoded IDs written into code by hand are found
+IL rq48Ri requirement:host-commands The commands live in the tool that uses them. ID-1 installs none of its own
+IL rq61XQ requirement:scan-strip An ID can be drawn as a strip of 64 cells and read by a camera, also from paper
+IL rq74ca requirement:scan-check A strip with one wrong cell is refused, never read as another ID
+IL rq52qx requirement:test-data Shared test data keeps readers in every language in agreement
+IL rq23mH requirement:agent-skill The package teaches an agent to add IDs to a project
+IL rq10fr requirement:stands-alone ID-1 works for anyone, without any other product
 IL fi82PJ fnTUEJ
 IL fi82PJ fnecGQ
 IL fi82Lp fnrzci
