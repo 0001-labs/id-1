@@ -47,7 +47,7 @@ SH coAbCd button Lamp button
 SH Lamp01 coAbCd
 ```
 
-The first word is the key and any more words are its name. Several words starting with a capital are a name alone. Every ID in a junction needs its own line. A junction reads from the first ID to the last, such as a container and what it holds. 
+The first word is the key and any more words are its name. Several words starting with a capital are a name alone. Every ID in a junction needs its own line. A junction reads from the first ID to the last, such as a container and what it holds.
 
 A child with its own catalogue gets a namespace and `.id`. List child namespaces alphabetically after the parent’s own line. The first file listing a namespace is its parent. A child listing its parent is a reference. Pass the top file as `master` and search folders as `roots`.
 
