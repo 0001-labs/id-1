@@ -143,9 +143,9 @@ function sourceLocation(cwd, root, { key }, symbol) {
   }
   const location = relative(cwd, absolute)
   if (!symbol) return { code: 0, out: location }
-  const declarations = /^(?:export[ \t]+(?:default[ \t]+)?)?(?:async[ \t]+)?function(?:[ \t]*\*[ \t]*|[ \t]+)([\w$]+)[ \t]*[<(]/gm
+  const declarations = /^(?:export[ \t]+(?:default[ \t]+)?)?(?:(?:async[ \t]+)?function(?:[ \t]*\*[ \t]*|[ \t]+)([\w$]+)[ \t]*[<(]|const[ \t]+([\w$]+)[ \t]*(?::[^=\n]*)?=)/gm
   const text = readFileSync(absolute, 'utf8')
-  const matches = [...text.matchAll(declarations)].filter(match => match[1] === symbol)
+  const matches = [...text.matchAll(declarations)].filter(match => (match[1] ?? match[2]) === symbol)
   if (matches.length !== 1) return { code: 1, out: `Expected one declaration of ${symbol} in ${path}, found ${matches.length}` }
   return { code: 0, out: `${location}:${text.slice(0, matches[0].index).split('\n').length}` }
 }

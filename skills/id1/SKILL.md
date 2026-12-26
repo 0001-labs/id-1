@@ -34,8 +34,8 @@ Each record has one stable six-character ID. The root `.id` holds the vocabulary
    svNNLL Service
    ```
 
-4. Run `health` until it says `healthy`. Include it in the build. For a static record, `allocate SH button coLLLL` writes a line like `SH coAbCd button`. Use a stable key such as `button`. Retrying it returns the same ID. Never reassign an ID.
-5. For database records, store a `code` alongside the durable key. Use `claimCode(pattern, { taken, reserved })`, enforce uniqueness on `foldCode(code)` and build patterns with `patternSource`.
+4. Run `health` until it says `healthy`. Include it in the build. For a static record, `allocate SH button coLLLL` writes a line like `SH coAbCd button`. Retrying the same key returns the same ID. Never reassign an ID.
+5. For database records, store a `code` alongside the durable key. Use `claimCode(pattern, { taken, reserved })`, keep `foldCode(code)` unique and build patterns with `patternSource`.
 
 ## Read a catalogue
 
@@ -47,19 +47,17 @@ SH coAbCd button Lamp button
 SH Lamp01 coAbCd
 ```
 
-The first word is the key and any more words are its name. Several words starting with a capital are a name alone. Every ID in a junction needs its own line. A junction reads from the first ID to the last, such as a container and what it holds. Use one for a record’s second ID too.
+The first word is the key and any more words are its name. Several words starting with a capital are a name alone. Every ID in a junction needs its own line. A junction reads from the first ID to the last, such as a container and what it holds. 
 
-A child with its own catalogue gets a namespace and `.id`. List child namespaces alphabetically after the parent’s own line. The first file listing a namespace is its parent. A child listing its parent is a reference. Pass the top file as `master` and search folders as `roots` for cross-file resolution.
+A child with its own catalogue gets a namespace and `.id`. List child namespaces alphabetically after the parent’s own line. The first file listing a namespace is its parent. A child listing its parent is a reference. Pass the top file as `master` and search folders as `roots`.
 
-Save the namespace, ID and purpose in the task handoff. On resuming, run `resolve SH coAbCd` first. Verify the claim and current source. Search again if missing or unrelated. Near matches are suggestions. Ask the owning application about unclaimed IDs.
+Save the namespace, ID and purpose in the task handoff. On resuming, run `resolve SH coAbCd` first. Verify the claim and current source. Search again if missing or unrelated. Ask the owning application about unclaimed IDs.
 
 `resolve SH coAbCd1` checks the seventh symbol in releases 8 and 9. For older checked forms, confirm the original ID with the issuing version and regenerate it with `checkedCode`. Keep only six characters in storage.
 
 ## Verify changes
 
-Use [Lean 4](https://lean-lang.org/) for the check-character algorithm. Prove that replacing a symbol or swapping distinct neighbours invalidates a checked form, including its last pair. Compare the proof with `src/check.ts` and `vectors.json`.
-
-Use [TLA+ and TLC](https://lamport.azurewebsites.net/tla/tla.html) for allocation. Model competing writers and interrupted recovery. Check that saved claims survive and live writers keep their locks. Replay failures with isolated files.
+Prove in [Lean 4](https://lean-lang.org/) that replacing a symbol or swapping distinct neighbours invalidates a checked form, as in `src/check.ts` and `vectors.json`. Model allocation in [TLA+](https://lamport.azurewebsites.net/tla/tla.html). With competing writers and interrupted recovery, saved claims survive and live writers keep their locks.
 
 ## Commands
 
@@ -74,6 +72,6 @@ console.log(out)
 process.exitCode = code
 ```
 
-For [Direct lookup](https://id.0001.dev/docs/annotate#direct-lookup), claim `file:src/cart.ts` and `function:total`. Join their IDs in that order. `resolve` shows their locations automatically. `direct` prints locations alone. Keep IDs on moves and renames.
+For [Direct lookup](https://id.0001.dev/docs/annotate#direct-lookup), claim `file:src/cart.ts` and `function:total`. Join their IDs in that order. `resolve` shows their locations and `direct` prints them alone. A top-level `const total =` counts. Keep IDs on moves and renames.
 
-Available commands are `overview`, `health`, `resolve`, `direct`, `tree`, `hardcoded` and `allocate`.
+Claim a function only where behavior is decided: a guard, state change, calculation, parser or scheduled job. Leave helpers out. End its line with what it decides, such as `SH fnAbCd function:total Adds cart and delivery`. Join its requirement to it. Function names must differ, since a key is claimed once.

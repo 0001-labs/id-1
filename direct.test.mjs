@@ -74,6 +74,12 @@ test('Direct refreshes lines, rejects ambiguity and follows the same IDs after a
     await writeFile(file, body)
     assert.equal(lookup('fnAbCd').code, 1)
   }
+  for (const body of ['export const total = mutation({\n})', 'const total = () => 1', 'export const total: Sum = async (a) => a', 'export const total: (a: Row) => number = row => row.cost']) {
+    await writeFile(file, 'const totals = 1\n  const total = 2\n' + body)
+    assert.equal(lookup('fnAbCd').out, 'src/cart.ts:3', body)
+  }
+  await writeFile(file, 'function total() {}\nconst total = 1')
+  assert.equal(lookup('fnAbCd').code, 1)
   await writeFile(join(cwd, 'sum.ts'), 'export function sum() {}')
   await writeFile(join(cwd, '.id'), catalogue.replace('src/cart.ts', 'sum.ts').replace('function:total', 'function:sum'))
   assert.equal(openDirect(cwd)('fnAbCd').out, 'sum.ts:1')
