@@ -16,7 +16,7 @@ ID-1 is for anyone to use on their own. It is not tied to 0001 or to System, whi
 
 System node: `id1`. Follow the studio’s Selecting System requirements workflow; inspect current edges for Stack dependencies and their evidence.
 
-- Recorded relationships — shared: `documentation`; dependency: `sharing`.
+- Recorded relationships — shared: `documentation`.
 - Decisions/exceptions: Putting it in a product below leaves database uniqueness and domain terminology to consumers. ID-1 supplies identifiers, not authentication.
 - Coverage: relationships select guides, not proof of acceptance. Proposed (`opportunity`) and unknown (`unverified`) relationships stay distinct; verify applicable requirements for the current change.
 
